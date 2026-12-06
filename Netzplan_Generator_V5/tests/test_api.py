@@ -1,5 +1,9 @@
 """Tests für die REST-Vorbereitung des Netzplangenerators."""
 
+import json
+from http.server import HTTPServer
+import threading
+from urllib.request import Request, urlopen
 import unittest
 from unittest.mock import patch
 
@@ -58,6 +62,140 @@ class APIAntwortTests(unittest.TestCase):
     def test_ungueltige_ki_option(self):
         with self.assertRaises(ValueError):
             api.netzplan_antwort_erstellen(ki_bezeichnungen="ja")
+
+    @patch("api.netzplan_ausgeben")
+    @patch("api.musterloesung_berechnen")
+    @patch("api.aufgabenstellung_generieren", return_value="Aufgabentext")
+    @patch("api.netzplan_generieren")
+    def test_aladin_item_antwort(self, generator_mock, aufgabe_mock, muster_mock, svg_mock):
+        generator_mock.return_value = self.plan
+        muster_mock.return_value = {"vorgaenge": {}}
+
+        antwort = api.aladin_item_antwort_erstellen(
+            {"schwierigkeitsgrad": "Einfach", "ki_bezeichnungen": False}
+        )
+
+        stimuli = antwort["stimuli"]
+        self.assertNotIn("netzplanSvg", stimuli)
+        self.assertNotIn("svg_url", stimuli["netzplan"])
+        self.assertIn('"A" -> "B"', stimuli["netzplan"]["dotDescription"])
+        self.assertEqual(stimuli["netzplan"]["aufgabenstellung"], "Aufgabentext")
+        self.assertEqual(len(stimuli["answerTable"]["rows"]), 8)
+        self.assertEqual(antwort["solutions"]["referenceSolution"], muster_mock.return_value)
+        generator_mock.assert_called_once_with("Einfach")
+        aufgabe_mock.assert_called_once_with(self.plan, {})
+        muster_mock.assert_called_once_with(stimuli["netzplan"])
+        svg_mock.assert_not_called()
+
+    def test_aladin_item_rejects_unknown_params(self):
+        with self.assertRaisesRegex(ValueError, "Unbekannte Parameter"):
+            api.aladin_item_antwort_erstellen({"unknown": True})
+
+    def test_aladin_antwort_bewerten(self):
+        netzplan = {
+            "vorgaenge": {"A": {"dauer": 2}, "B": {"dauer": 3}},
+            "kanten": [{"vorgaenger": "A", "nachfolger": "B"}],
+        }
+        answer_table = {
+            "rows": [
+                {"name": "A", "FAZ": 0, "FEZ": 2, "SAZ": 0, "SEZ": 2, "GP": 0},
+                {"name": "B", "FAZ": 2, "FEZ": 5, "SAZ": 2, "SEZ": 5, "GP": 0},
+                {"name": "", "FAZ": "", "FEZ": "", "SAZ": "", "SEZ": "", "GP": ""},
+            ]
+        }
+
+        ergebnis = api.aladin_antwort_bewerten(
+            {"netzplan": netzplan, "answerTable": answer_table}
+        )
+
+        self.assertTrue(ergebnis["details"]["alles_korrekt"])
+        self.assertEqual(ergebnis["grade"], 100)
+        self.assertEqual(ergebnis["feedbackText"], "Alle Werte sind korrekt.")
+
+    def test_aladin_antwort_bewerten_akzeptiert_numerische_strings(self):
+        netzplan = {
+            "vorgaenge": {"A": {"dauer": 2}, "B": {"dauer": 3}},
+            "kanten": [{"vorgaenger": "A", "nachfolger": "B"}],
+        }
+        answer_table = {
+            "rows": [
+                {"name": "A", "FAZ": "0", "FEZ": "2", "SAZ": "0", "SEZ": "2", "GP": "0"},
+                {"name": "B", "FAZ": "2", "FEZ": "5", "SAZ": "2", "SEZ": "5", "GP": "0"},
+            ]
+        }
+
+        ergebnis = api.aladin_antwort_bewerten(
+            {"netzplan": netzplan, "answerTable": answer_table}
+        )
+
+        self.assertTrue(ergebnis["details"]["alles_korrekt"])
+        self.assertEqual(ergebnis["grade"], 100)
+    def test_aladin_antwort_bewerten_rejects_malformed_plan(self):
+        with self.assertRaisesRegex(ValueError, "netzplan.vorgaenge"):
+            api.aladin_antwort_bewerten(
+                {
+                    "netzplan": {"vorgaenge": {"A": {"dauer": 1}}},
+                    "answerTable": {"rows": []},
+                }
+            )
+
+    def test_aladin_antwort_bewerten_zaehlt_eingaben_in_leeren_zeilen(self):
+        netzplan = {
+            "vorgaenge": {"A": {"dauer": 2}},
+            "kanten": [],
+        }
+        ergebnis = api.aladin_antwort_bewerten(
+            {
+                "netzplan": netzplan,
+                "answerTable": {
+                    "rows": [
+                        {"name": "A", "FAZ": 0, "FEZ": 2, "SAZ": 0, "SEZ": 2, "GP": 0},
+                        {"name": "", "FAZ": 1, "FEZ": "", "SAZ": "", "SEZ": "", "GP": ""},
+                    ]
+                },
+            }
+        )
+
+        self.assertFalse(ergebnis["details"]["alles_korrekt"])
+        self.assertEqual(
+            ergebnis["details"]["zusaetzliche_vorgaenge"],
+            ["Zusätzliche Zeile 2"],
+        )
+
+    def test_aladin_http_routes(self):
+        expected_item = {"stimuli": {"netzplan": {}}, "solutions": {}}
+        expected_grade = {"feedbackText": "0 von 5 Werten richtig (0.0 %)", "grade": 0}
+        server = HTTPServer(("127.0.0.1", 0), api.APIHandler)
+        server_thread = threading.Thread(target=server.serve_forever)
+        server_thread.start()
+
+        def post(path, payload):
+            request = Request(
+                f"http://127.0.0.1:{server.server_port}{path}",
+                data=json.dumps(payload).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urlopen(request) as response:
+                return json.loads(response.read())
+
+        try:
+            with (
+                patch("api.aladin_item_antwort_erstellen", return_value=expected_item),
+                patch("api.aladin_antwort_bewerten", return_value=expected_grade),
+            ):
+                self.assertEqual(
+                    post("/api/v1/aladin/items", {"params": {"schwierigkeitsgrad": "Einfach"}}),
+                    expected_item,
+                )
+                self.assertEqual(
+                    post("/api/v1/aladin/grade", {"netzplan": {}, "answerTable": {}}),
+                    expected_grade,
+                )
+        finally:
+            server.shutdown()
+            server_thread.join()
+            server.server_close()
 
 
 if __name__ == "__main__":

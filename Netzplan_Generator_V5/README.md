@@ -103,6 +103,8 @@ python api.py
 | GET | `/health` | Dienststatus |
 | GET | `/api/v1/profile` | Verfügbare Schwierigkeitsprofile |
 | POST | `/api/v1/netzplaene` | Netzplan und Aufgabenstellung erzeugen |
+| POST | `/api/v1/aladin/items` | ALADIN-ItemContent für einen HTTP-Workflow erzeugen |
+| POST | `/api/v1/aladin/grade` | Eine LOOM-Antwort anhand des Netzplans bewerten |
 | GET | `/api/v1/netzplan.svg` | Zuletzt erzeugte SVG-Datei abrufen |
 
 Beispiel für eine Anfrage ohne KI:
@@ -123,7 +125,9 @@ Beispiel für eine Anfrage mit KI-Namensgebung:
 }
 ```
 
-Die JSON-Antwort enthält den Netzplan, die gegebenenfalls erzeugten Bezeichnungen, den strukturierten Aufgabentext und die URL der SVG-Datei. Die Musterlösung wird nicht über diesen öffentlichen Entwicklungsendpunkt ausgegeben. Eine Schnittstelle zur Abgabe und Bewertung von Schülerlösungen ist noch nicht implementiert.
+Der allgemeine Entwicklungsendpunkt `/api/v1/netzplaene` enthält weiterhin die lokale SVG-Testausgabe. Die ALADIN-Endpunkte liefern dagegen strukturierte Itemdaten und erzeugen keine SVG-Datei.
+
+Der ALADIN-Erzeugungsendpunkt erwartet Workflow-Parameter in einem `params`-Objekt und liefert `stimuli.netzplan` mit Vorgängen, Kanten, Stufen, Aufgabenstellung und Graphviz-DOT-Beschreibung sowie `stimuli.answerTable` und `solutions.referenceSolution`. Für ALADIN wird keine SVG-Datei erzeugt oder übertragen; LOOM rendert die DOT-Beschreibung im `DOTGraph`-Element. Der Bewertungsendpunkt erwartet `netzplan` und `answerTable` und liefert Prozentwert, Feedbacktext sowie Einzelvergleiche je Vorgang und Zeitwert. Die vorhandene Generator- und Bewertungslogik bleibt unverändert.
 
 Die API verwendet derzeit den Python-Standardserver `HTTPServer`, verarbeitet Anfragen nacheinander und besitzt keine Authentifizierung. Sie ist daher als Entwicklungs- und Integrationsprototyp vorgesehen, nicht als produktiver öffentlicher Dienst.
 
@@ -150,4 +154,4 @@ docker compose down
 - Der Musterlösungsvergleich bewertet jeden Wert unabhängig und berücksichtigt keine Folgefehler.
 - Die KI erzeugt nur Vorgangsbezeichnungen; die Netzstruktur, Dauern und Abhängigkeiten bleiben deterministisch durch den Generator vorgegeben.
 - Die KI-Ausgabe wird formal validiert; eine fachliche Qualitätskontrolle der erzeugten Bezeichnungen bleibt erforderlich.
-- Die Fließtext-Aufgabenvariante, eine Eingabeoberfläche und eine vollständige Integration in VocationALADIN sind noch offen.
+- Die Fließtext-Aufgabenvariante und eine vollständige Integration in VocationALADIN sind noch offen.

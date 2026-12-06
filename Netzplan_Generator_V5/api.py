@@ -3,19 +3,70 @@
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 from pathlib import Path
+import subprocess
 
 from netzplan.generator import SCHWIERIGKEITSPROFILE, netzplan_generieren
 from netzplan.aufgabenstellung import aufgabenstellung_generieren
 from netzplan.ki_aufgabenstellung import bezeichnungen_mit_ki_generieren
+from netzplan.musterloesung import loesung_vergleichen, musterloesung_berechnen
 from netzplan.netzplan_ausgabe import netzplan_ausgeben
 
 PROJEKTORDNER = Path(__file__).resolve().parent
 AUSGABE_DATEI = PROJEKTORDNER / "ausgaben" / "netzplan.svg"
 AUSGABE_DATEI.parent.mkdir(parents=True, exist_ok=True)
+ALADIN_TABELLENSPALTEN = [
+    {"name": "name", "label": "Vorgang", "field": "name"},
+    {"name": "dauer", "label": "Dauer", "field": "dauer"},
+    {"name": "FAZ", "label": "FAZ", "field": "FAZ"},
+    {"name": "FEZ", "label": "FEZ", "field": "FEZ"},
+    {"name": "SAZ", "label": "SAZ", "field": "SAZ"},
+    {"name": "SEZ", "label": "SEZ", "field": "SEZ"},
+    {"name": "GP", "label": "Puffer", "field": "GP"},
+]
 
 
-def netzplan_antwort_erstellen(schwierigkeitsgrad="Einfach", ki_bezeichnungen=False):
-    """Erzeugt Netzplan, optionale KI-Bezeichnungen, Aufgabenstellung und SVG."""
+def netzplan_dot_beschreibung(netzplan, bezeichnungen=None):
+    """Erzeugt eine Graphviz-DOT-Beschreibung aus den strukturierten Daten."""
+
+    bezeichnungen = bezeichnungen or {}
+    zeilen = [
+        "digraph Netzplan {",
+        '  graph [rankdir="LR", bgcolor="white", nodesep="0.5", ranksep="0.8"];',
+        '  node [shape="box", style="rounded,filled", fontname="Arial"];',
+        '  edge [arrowsize="0.8"];',
+    ]
+    starts = set(netzplan["startvorgaenge"])
+    enden = set(netzplan["endvorgaenge"])
+
+    for stufe in netzplan["stufen"]:
+        zeilen.append("  { rank=same; " + "; ".join(f'"{name}"' for name in stufe) + "; }")
+
+    for name, daten in netzplan["vorgaenge"].items():
+        if name in starts:
+            farbe = "#d9f2df"
+        elif name in enden:
+            farbe = "#ffe8cc"
+        else:
+            farbe = "#e5e7eb"
+        bezeichnung = bezeichnungen.get(name)
+        if bezeichnung:
+            bezeichnung = bezeichnung.replace("\\", "\\\\").replace('"', '\"').replace("\n", " ")
+            label = f'{bezeichnung}\\nID: {name}\\nDauer: {daten["dauer"]}'
+        else:
+            label = f'{name}\\nDauer: {daten["dauer"]}'
+        zeilen.append(f'  "{name}" [label="{label}", fillcolor="{farbe}"];')
+
+    for kante in netzplan["kanten"]:
+        farbe = "#2563eb" if kante["art"] == "Strukturergaenzung" else "#475569"
+        zeilen.append(
+            f'  "{kante["vorgaenger"]}" -> "{kante["nachfolger"]}" [color="{farbe}"];'
+        )
+    zeilen.append("}")
+    return "\n".join(zeilen)
+
+
+def netzplan_daten_erstellen(schwierigkeitsgrad="Einfach", ki_bezeichnungen=False):
+    """Erzeugt die vollständigen strukturierten Netzplandaten ohne Bilddatei."""
 
     if not isinstance(schwierigkeitsgrad, str):
         raise ValueError("Der Schwierigkeitsgrad muss als Text angegeben werden.")
@@ -23,19 +74,148 @@ def netzplan_antwort_erstellen(schwierigkeitsgrad="Einfach", ki_bezeichnungen=Fa
         raise ValueError("ki_bezeichnungen muss true oder false sein.")
 
     plan = netzplan_generieren(schwierigkeitsgrad)
-    bezeichnungen = {}
-
-    if ki_bezeichnungen:
-        bezeichnungen = bezeichnungen_mit_ki_generieren(plan)
-
-    netzplan_ausgeben(plan, AUSGABE_DATEI, bezeichnungen=bezeichnungen)
-    aufgabenstellung = aufgabenstellung_generieren(plan, bezeichnungen)
-
+    bezeichnungen = bezeichnungen_mit_ki_generieren(plan) if ki_bezeichnungen else {}
     return {
         **plan,
         "bezeichnungen": bezeichnungen,
-        "aufgabenstellung": aufgabenstellung,
-        "svg_url": "/api/v1/netzplan.svg",
+        "aufgabenstellung": aufgabenstellung_generieren(plan, bezeichnungen),
+        "dotDescription": netzplan_dot_beschreibung(plan, bezeichnungen),
+    }
+
+
+def netzplan_antwort_erstellen(schwierigkeitsgrad="Einfach", ki_bezeichnungen=False):
+    """Erzeugt Netzplan und Aufgabenstellung samt lokaler SVG-Testgrafik."""
+
+    netzplan = netzplan_daten_erstellen(schwierigkeitsgrad, ki_bezeichnungen)
+    netzplan_ausgeben(netzplan, AUSGABE_DATEI, bezeichnungen=netzplan["bezeichnungen"])
+    return {**netzplan, "svg_url": "/api/v1/netzplan.svg"}
+
+def aladin_item_antwort_erstellen(params):
+    """Erzeugt ItemContent im HTTP-Workflow-Format von ALADIN."""
+
+    if not isinstance(params, dict):
+        raise ValueError("params muss ein JSON-Objekt sein.")
+
+    erlaubte_parameter = {"schwierigkeitsgrad", "ki_bezeichnungen"}
+    unbekannte_parameter = sorted(set(params) - erlaubte_parameter)
+    if unbekannte_parameter:
+        raise ValueError(
+            f"Unbekannte Parameter: {', '.join(unbekannte_parameter)}"
+        )
+
+    netzplan = netzplan_daten_erstellen(
+        params.get("schwierigkeitsgrad", "Einfach"),
+        params.get("ki_bezeichnungen", False),
+    )
+    tabellenzeilen = []
+    for index in range(8):
+        name = chr(ord("A") + index)
+        vorgang = netzplan["vorgaenge"].get(name)
+        tabellenzeilen.append(
+            {
+                "rowKey": name,
+                "name": name if vorgang else "",
+                "dauer": vorgang["dauer"] if vorgang else "",
+                "FAZ": "",
+                "FEZ": "",
+                "SAZ": "",
+                "SEZ": "",
+                "GP": "",
+            }
+        )
+
+    return {
+        "stimuli": {
+            "netzplan": netzplan,
+            "answerTable": {
+                "columns": ALADIN_TABELLENSPALTEN,
+                "rows": tabellenzeilen,
+            },
+        },
+        "solutions": {
+            "referenceSolution": musterloesung_berechnen(netzplan)
+        },
+    }
+
+
+def zeitwert_normalisieren(wert):
+    """Konvertiert numerische UI-Strings vor dem bestehenden Soll-Ist-Vergleich."""
+
+    if isinstance(wert, str) and wert.strip():
+        try:
+            return int(wert.strip())
+        except ValueError:
+            return wert
+    return wert
+
+
+def aladin_antwort_bewerten(daten):
+    """Bewertet die Tabellenantwort mit der vorhandenen Musterlösungslogik."""
+
+    if not isinstance(daten, dict):
+        raise ValueError("Der Anfrageinhalt muss ein JSON-Objekt sein.")
+    netzplan = daten.get("netzplan")
+    answer_table = daten.get("answerTable")
+    if not isinstance(netzplan, dict) or not isinstance(answer_table, dict):
+        raise ValueError("netzplan und answerTable müssen JSON-Objekte sein.")
+    rows = answer_table.get("rows")
+    vorgaenge = netzplan.get("vorgaenge")
+    kanten = netzplan.get("kanten")
+    if (
+        not isinstance(rows, list)
+        or not isinstance(vorgaenge, dict)
+        or not isinstance(kanten, list)
+    ):
+        raise ValueError(
+            "netzplan.vorgaenge, netzplan.kanten und answerTable.rows sind erforderlich."
+        )
+    if any(
+        not isinstance(name, str)
+        or not isinstance(vorgang, dict)
+        or not isinstance(vorgang.get("dauer"), int)
+        for name, vorgang in vorgaenge.items()
+    ):
+        raise ValueError("netzplan.vorgaenge enthält ungültige Vorgänge.")
+    if any(
+        not isinstance(kante, dict)
+        or not isinstance(kante.get("vorgaenger"), str)
+        or not isinstance(kante.get("nachfolger"), str)
+        for kante in kanten
+    ):
+        raise ValueError("netzplan.kanten enthält ungültige Kanten.")
+
+    schueler_vorgaenge = {}
+    zeitwerte = ("FAZ", "FEZ", "SAZ", "SEZ", "GP")
+    for index, row in enumerate(rows):
+        if not isinstance(row, dict):
+            raise ValueError(f"Tabellenzeile {index + 1} muss ein JSON-Objekt sein.")
+        name = row.get("name")
+        hat_eingaben = any(row.get(wert) not in (None, "") for wert in zeitwerte)
+        if not isinstance(name, str) or not name.strip():
+            if not hat_eingaben:
+                continue
+            name = f"Zusätzliche Zeile {index + 1}"
+        elif name in schueler_vorgaenge:
+            name = f"{name} (doppelt)"
+        schueler_vorgaenge[name] = {wert: zeitwert_normalisieren(row.get(wert)) for wert in zeitwerte}
+
+    musterloesung = musterloesung_berechnen(netzplan)
+    ergebnis = loesung_vergleichen(
+        musterloesung,
+        {"vorgaenge": schueler_vorgaenge},
+    )
+    feedback_text = (
+        "Alle Werte sind korrekt."
+        if ergebnis["alles_korrekt"]
+        else (
+            f'{ergebnis["anzahl_richtig"]} von {ergebnis["anzahl_werte"]} '
+            f'Werten richtig ({ergebnis["prozent_richtig"]} %).'
+        )
+    )
+    return {
+        "feedbackText": feedback_text,
+        "grade": ergebnis["prozent_richtig"],
+        "details": ergebnis,
     }
 
 
@@ -53,6 +233,75 @@ class APIHandler(BaseHTTPRequestHandler):
             self.json_antwort({"fehler": "Endpunkt nicht gefunden."}, 404)
 
     def do_POST(self):
+        if self.path == "/api/v1/aladin/items":
+            try:
+                laenge = int(self.headers.get("Content-Length", "0"))
+                if laenge < 0 or laenge > 65536:
+                    self.json_antwort(
+                        {"fehler": "Die Anfrage ist zu groß oder ungültig."},
+                        413,
+                    )
+                    return
+
+                text = self.rfile.read(laenge).decode("utf-8")
+                daten = json.loads(text) if text else {}
+                if not isinstance(daten, dict):
+                    raise ValueError("Der Anfrageinhalt muss ein JSON-Objekt sein.")
+
+                antwort = aladin_item_antwort_erstellen(daten.get("params", {}))
+            except (UnicodeDecodeError, json.JSONDecodeError) as fehler:
+                self.json_antwort(
+                    {"fehler": f"Ungültiger JSON-Anfrageinhalt: {fehler}"},
+                    400,
+                )
+                return
+            except ValueError as fehler:
+                self.json_antwort({"fehler": str(fehler)}, 400)
+                return
+            except RuntimeError as fehler:
+                self.json_antwort({"fehler": str(fehler)}, 502)
+                return
+            except (OSError, subprocess.SubprocessError) as fehler:
+                self.json_antwort(
+                    {
+                        "fehler": (
+                            "Die Netzplanaufgabe konnte nicht erstellt werden: "
+                            f"{fehler}"
+                        )
+                    },
+                    500,
+                )
+                return
+
+            self.json_antwort(antwort)
+            return
+
+        if self.path == "/api/v1/aladin/grade":
+            try:
+                laenge = int(self.headers.get("Content-Length", "0"))
+                if laenge < 0 or laenge > 65536:
+                    self.json_antwort(
+                        {"fehler": "Die Anfrage ist zu groß oder ungültig."},
+                        413,
+                    )
+                    return
+
+                text = self.rfile.read(laenge).decode("utf-8")
+                daten = json.loads(text) if text else {}
+                antwort = aladin_antwort_bewerten(daten)
+            except (UnicodeDecodeError, json.JSONDecodeError) as fehler:
+                self.json_antwort(
+                    {"fehler": f"Ungültiger JSON-Anfrageinhalt: {fehler}"},
+                    400,
+                )
+                return
+            except ValueError as fehler:
+                self.json_antwort({"fehler": str(fehler)}, 400)
+                return
+
+            self.json_antwort(antwort)
+            return
+
         if self.path != "/api/v1/netzplaene":
             self.json_antwort({"fehler": "Endpunkt nicht gefunden."}, 404)
             return
