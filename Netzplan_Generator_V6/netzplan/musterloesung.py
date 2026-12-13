@@ -12,6 +12,10 @@ WERTE = ("FAZ", "FEZ", "SAZ", "SEZ", "GP")
 def musterloesung_berechnen(netzplan):
     """Berechnet FAZ, FEZ, SAZ, SEZ und Gesamtpuffer für alle Vorgänge."""
 
+    return _netzplan_berechnen(netzplan["vorgaenge"], _netzstruktur(netzplan), {})
+
+
+def _netzstruktur(netzplan):
     vorgaenge = netzplan["vorgaenge"]
     kanten = netzplan["kanten"]
 
@@ -73,73 +77,43 @@ def musterloesung_berechnen(netzplan):
     if len(reihenfolge) != len(vorgaenge):
         raise ValueError("Der Netzplan enthält einen gerichteten Kreislauf.")
 
-    # --------------------------------------------------------
-    # VORWÄRTSRECHNUNG: FAZ und FEZ
-    # --------------------------------------------------------
+    return vorgaenger, nachfolger, reihenfolge
 
-    ergebnisse = {}
+
+def _netzplan_berechnen(vorgaenge, struktur, vorgaben):
+    """Prüfwerte vor der Übernahme eingegebener Zwischenwerte berechnen."""
+    vorgaenger, nachfolger, reihenfolge = struktur
+    wirksame_werte = {name: {} for name in reihenfolge}
+    pruefwerte = {name: {} for name in reihenfolge}
+
+    def wert_speichern(name, feld, berechnet):
+        pruefwerte[name][feld] = berechnet
+        wirksam = vorgaben.get((name, feld), berechnet)
+        wirksame_werte[name][feld] = wirksam
+        return wirksam
 
     for name in reihenfolge:
-
-        # Der FAZ entspricht dem größten FEZ aller direkten Vorgänger.
-        # Startvorgänge haben den FAZ 0.
         faz = max(
-            (ergebnisse[von]["FEZ"] for von in vorgaenger[name]),
-            default=0
+            (wirksame_werte[von]["FEZ"] for von in vorgaenger[name]),
+            default=0,
         )
-
-        # Der FEZ ergibt sich aus FAZ plus Vorgangsdauer.
-        fez = faz + vorgaenge[name]["dauer"]
-
-        ergebnisse[name] = {
-            "FAZ": faz,
-            "FEZ": fez
-        }
-
-    # Die Projektdauer entspricht dem größten FEZ aller Endvorgänge.
-    endvorgaenge = [
-        name for name in vorgaenge
-        if not nachfolger[name]
-    ]
+        wirksamer_faz = wert_speichern(name, "FAZ", faz)
+        wert_speichern(name, "FEZ", wirksamer_faz + vorgaenge[name]["dauer"])
 
     projektdauer = max(
-        ergebnisse[name]["FEZ"] for name in endvorgaenge
+        wirksame_werte[name]["FEZ"] for name in reihenfolge if not nachfolger[name]
     )
 
-    # --------------------------------------------------------
-    # RÜCKWÄRTSRECHNUNG: SAZ und SEZ
-    # --------------------------------------------------------
-
     for name in reversed(reihenfolge):
+        sez = min(
+            (wirksame_werte[nach]["SAZ"] for nach in nachfolger[name]),
+            default=projektdauer,
+        )
+        wirksamer_sez = wert_speichern(name, "SEZ", sez)
+        wirksamer_saz = wert_speichern(name, "SAZ", wirksamer_sez - vorgaenge[name]["dauer"])
+        pruefwerte[name]["GP"] = wirksamer_saz - wirksame_werte[name]["FAZ"]
 
-        # Bei Vorgängen mit Nachfolgern ist der SEZ
-        # der kleinste SAZ-Wert aller direkten Nachfolger.
-        if nachfolger[name]:
-            sez = min(
-                ergebnisse[nach]["SAZ"]
-                for nach in nachfolger[name]
-            )
-
-        # Endvorgänge erhalten den gemeinsamen Projektendzeitpunkt.
-        else:
-            sez = projektdauer
-
-        # Der SAZ ergibt sich aus SEZ minus Vorgangsdauer.
-        saz = sez - vorgaenge[name]["dauer"]
-
-        # Der Gesamtpuffer ist die Differenz aus SAZ und FAZ.
-        gp = saz - ergebnisse[name]["FAZ"]
-
-        ergebnisse[name].update({
-            "SAZ": saz,
-            "SEZ": sez,
-            "GP": gp
-        })
-
-    return {
-        "projektdauer": projektdauer,
-        "vorgaenge": ergebnisse
-    }
+    return {"projektdauer": projektdauer, "vorgaenge": pruefwerte}
 
 
 # ============================================================
@@ -225,3 +199,55 @@ def loesung_vergleichen(musterloesung, schuelerloesung):
             and not zusaetzliche_vorgaenge
         )
     }
+
+
+
+def folgefehler_bewerten(netzplan, vergleich):
+    """Ergänzt den exakten Vergleich für den vorgegebenen Netzplan um Teilpunkte."""
+    zeitfelder = {"FAZ", "FEZ", "SAZ", "SEZ"}
+    eingaben = {
+        (name, feld): zeile
+        for name, vorgang in vergleich["vorgaenge"].items()
+        for feld, zeile in vorgang["werte"].items()
+        if type(zeile["schueler"]) is int
+    }
+    fehler = {position: zeile for position, zeile in eingaben.items() if not zeile["richtig"]}
+    ursachen = [position for position in fehler if position[1] in zeitfelder]
+    folgefehler = set()
+
+    if ursachen:
+        struktur = _netzstruktur(netzplan)
+        vorgaenge = netzplan["vorgaenge"]
+
+        def prueflauf(vorgaben, ursache=None):
+            pruefwerte = _netzplan_berechnen(vorgaenge, struktur, vorgaben)["vorgaenge"]
+            for position, zeile in fehler.items():
+                name, feld = position
+                if position != ursache and pruefwerte[name][feld] == zeile["schueler"]:
+                    folgefehler.add(position)
+
+        # Erst jede Ursache isoliert bis zum Ende verfolgen. Ein Tippfehler auf
+        # dem Rechenweg überschreibt dabei keine bereits plausible Fortsetzung.
+        for ursache in ursachen:
+            prueflauf({ursache: fehler[ursache]["schueler"]}, ursache)
+
+        # Danach die tatsächlich eingetragenen Zwischenwerte gemeinsam prüfen.
+        # Das erfasst neue Ursachen und das Zusammenlaufen mehrerer Rechenwege.
+        # Jeder Wert wird geprüft, bevor er als Vorgabe für spätere Werte gilt.
+        prueflauf({
+            position: zeile["schueler"]
+            for position, zeile in eingaben.items()
+            if position[1] in zeitfelder
+        })
+
+    for name, feld in folgefehler:
+        vergleich["vorgaenge"][name]["werte"][feld]["folgefehler"] = True
+
+    vergleich["anzahl_folgefehler"] = len(folgefehler)
+    punkte = vergleich["anzahl_richtig"] + 0.5 * len(folgefehler)
+    vergleich["punkte"] = punkte
+    vergleich["prozent_mit_folgefehlern"] = (
+        round(punkte / vergleich["anzahl_werte"] * 100, 2)
+        if vergleich["anzahl_werte"] else 0.0
+    )
+    return vergleich

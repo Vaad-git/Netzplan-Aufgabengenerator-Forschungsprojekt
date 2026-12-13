@@ -3,7 +3,55 @@
 
 import unittest
 
-from musterloesung import musterloesung_berechnen, loesung_vergleichen
+from netzplan.musterloesung import folgefehler_bewerten, musterloesung_berechnen, loesung_vergleichen
+
+
+class FolgefehlerTests(unittest.TestCase):
+    def bewerten(self, eingaben, dauern):
+        namen = list(dauern)
+        netzplan = {
+            "vorgaenge": {name: {"dauer": dauer} for name, dauer in dauern.items()},
+            "kanten": [
+                {"vorgaenger": von, "nachfolger": nach}
+                for von, nach in zip(namen, namen[1:])
+            ],
+        }
+        vergleich = loesung_vergleichen(musterloesung_berechnen(netzplan), {"vorgaenge": eingaben})
+        return folgefehler_bewerten(netzplan, vergleich)
+
+    def test_vorwaertsrechnung_trotz_tippfehler_und_zweite_ursache(self):
+        ergebnis = self.bewerten({
+            "A": {"FAZ": 4, "FEZ": 6, "GP": 0},
+            "B": {"FAZ": 6, "FEZ": 9},
+            "C": {"FAZ": 99, "FEZ": 10},
+            "D": {"FAZ": 10, "FEZ": 12},
+            "E": {"FAZ": 20, "FEZ": 21},
+        }, {"A": 2, "B": 3, "C": 1, "D": 2, "E": 1})
+        werte = {name: vorgang["werte"] for name, vorgang in ergebnis["vorgaenge"].items()}
+        self.assertEqual(ergebnis["anzahl_richtig"], 1)
+        self.assertEqual(ergebnis["anzahl_folgefehler"], 7)
+        self.assertEqual(ergebnis["punkte"], 4.5)
+        for name, feld in [("A", "FAZ"), ("C", "FAZ"), ("E", "FAZ"), ("A", "SAZ")]:
+            self.assertFalse(werte[name][feld].get("folgefehler", False))
+        self.assertTrue(werte["A"]["GP"]["richtig"])
+        self.assertEqual(werte["D"]["FAZ"]["muster"], 6)
+        self.assertTrue(werte["D"]["FAZ"]["folgefehler"])
+
+    def test_rueckwaertsrechnung_und_puffer(self):
+        ergebnis = self.bewerten({
+            "A": {"FAZ": 0, "SEZ": 4, "SAZ": 2, "GP": 2},
+            "B": {"SEZ": 7, "SAZ": 4},
+        }, {"A": 2, "B": 3})
+        self.assertFalse(ergebnis["vorgaenge"]["B"]["werte"]["SEZ"].get("folgefehler", False))
+        self.assertTrue(ergebnis["vorgaenge"]["A"]["werte"]["GP"]["folgefehler"])
+        self.assertEqual(ergebnis["punkte"], 3.0)
+
+    def test_puffer_aus_zwei_falschen_zwischenwerten(self):
+        ergebnis = self.bewerten({
+            "B": {"FAZ": 3, "SAZ": 6, "GP": 3},
+        }, {"A": 2, "B": 3})
+        self.assertTrue(ergebnis["vorgaenge"]["B"]["werte"]["GP"]["folgefehler"])
+        self.assertEqual(ergebnis["punkte"], 0.5)
 
 
 class MusterloesungTests(unittest.TestCase):

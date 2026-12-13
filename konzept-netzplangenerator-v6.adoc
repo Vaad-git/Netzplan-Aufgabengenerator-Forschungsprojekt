@@ -1,4 +1,4 @@
-= Konzept: Dynamische Generierung von Netzplanaufgaben (V5)
+= Konzept: Dynamische Generierung von Netzplanaufgaben (V6)
 Til Müller (s88754)
 Projektseminar VocationALADIN – Wintersemester 2026/2027
 :doctype: book
@@ -8,11 +8,9 @@ Projektseminar VocationALADIN – Wintersemester 2026/2027
 
 == 1. Ziel und Grundidee
 
-Ziel des Projekts ist die Entwicklung eines Aufgabengenerators, der individuelle Netzplanaufgaben mit zufällig erzeugten Vorgängen, Dauern und Abhängigkeiten erstellt. Die Aufgaben sollen später in VocationALADIN bereitgestellt und dort bearbeitet sowie bewertet werden können.
+Das Projekt erzeugt individuelle Netzplanaufgaben mit zufällig bestimmten Vorgängen, Dauern und Abhängigkeiten. V6 stellt Aufgaben und Zeitwertbewertungen über HTTP für VocationALADIN bereit. Carpet übernimmt die Aufgabenauswahl und Ergebnisansicht. LOOM stellt den vorgegebenen Plan oder den grafischen Editor dar.
 
-Der aktive technische Entwicklungsstand ist der Prototyp V5. Er erzeugt gerichtete, kreislauffreie Netzpläne, stellt diese grafisch als SVG dar, erstellt eine strukturierte Aufgabenstellung und berechnet eine Musterlösung. Optional werden Vorgangsbezeichnungen über die Gemini Developer API generiert. Eine einfache REST-Schnittstelle stellt Netzplan und Aufgabenstellung für eine spätere Integration bereit.
-
-Die Aufgabenbearbeitung und Bewertung sind derzeit prototypisch über eine Konsoleneingabe umgesetzt. Eine grafische Bearbeitungsoberfläche, die Folgefehlerbewertung und die vollständige Integration in VocationALADIN sind noch nicht Bestandteil des implementierten Funktionsumfangs.
+Typ 1 gibt den Netzplan vor und erfasst berechnete Zeitwerte sowie den kritischen Pfad. Typ 2 lässt den Netzplan selbst zeichnen und bewertet dessen Struktur. Die optionale Gemini-Anbindung ergänzt Vorgangsbezeichnungen. Für lokale Einzeltests stehen weiterhin die Konsole und der SVG-Export zur Verfügung.
 
 == 2. Fachliche Grundlagen und Generierungsparameter
 
@@ -20,11 +18,11 @@ Die Aufgabenbearbeitung und Bewertung sind derzeit prototypisch über eine Konso
 
 Der Generator verwendet ein Vorgangsknotennetz (Activity-on-Node, AON). Jeder Vorgang wird als Knoten dargestellt. Gerichtete Kanten beschreiben die unmittelbaren Abhängigkeiten zwischen Vorgängen.
 
-In V5 werden ausschließlich Ende-Anfang-Beziehungen (EA, englisch Finish-to-Start, FS) unterstützt. Ein Nachfolger kann erst beginnen, wenn alle seine unmittelbaren Vorgänger abgeschlossen sind. Weitere Anordnungsbeziehungen und Zeitabstände sind nicht implementiert.
+In V6 werden ausschließlich Ende-Anfang-Beziehungen (EA, englisch Finish-to-Start, FS) unterstützt. Ein Nachfolger kann erst beginnen, wenn alle seine unmittelbaren Vorgänger abgeschlossen sind. Weitere Anordnungsbeziehungen und Zeitabstände sind nicht implementiert.
 
 === 2.2 Schwierigkeitsprofile
 
-Die Generierungsparameter werden über vordefinierte Schwierigkeitsprofile gesteuert. In V5 ist ausschließlich das Profil „Einfach“ implementiert.
+Die Generierungsparameter werden über vordefinierte Schwierigkeitsprofile gesteuert. In V6 ist ausschließlich das Profil „Einfach“ implementiert.
 
 [cols="2,2",options="header"]
 |===
@@ -39,7 +37,7 @@ Die Generierungsparameter werden über vordefinierte Schwierigkeitsprofile geste
 |Maximale unmittelbare Nachfolger |3 je Vorgang
 |===
 
-Die konkreten Werte werden innerhalb der vorgegebenen Bereiche zufällig bestimmt. Start- und Endvorgänge sind in der Gesamtzahl der Vorgänge enthalten. Eine maximale Anzahl von Vorgängen pro Ebene ist in V5 nicht als eigener Profilparameter definiert.
+Die konkreten Werte werden innerhalb der vorgegebenen Bereiche zufällig bestimmt. Start- und Endvorgänge sind in der Gesamtzahl der Vorgänge enthalten. Eine maximale Anzahl von Vorgängen pro Ebene ist in V6 nicht als eigener Profilparameter definiert.
 
 === 2.3 Definitionen der Strukturmerkmale
 
@@ -86,7 +84,7 @@ Die Generierung verwendet bis zu 200 Versuche. Nicht erfolgreiche Parameterkombi
 
 Die aktuell implementierte Aufgabenvariante listet alle Vorgänge mit ihrer Dauer und den unmittelbaren Vorgängern auf. Startvorgänge werden als direkt zu Projektbeginn ausführbar beschrieben. Bei mehreren Vorgängern werden sämtliche unmittelbaren Abhängigkeiten in einem Satz zusammengefasst.
 
-Die Studierenden sollen die Angaben in eine Vorgängertabelle übertragen, den Netzplan erstellen und anschließend FAZ, FEZ, SAZ, SEZ sowie den Gesamtpuffer für alle Vorgänge berechnen.
+Anhand dieser Angaben berechnen Lernende bei Typ 1 die fünf Werte zu einem vorgegebenen Plan. Bei Typ 2 erstellen sie den Netzplan selbst, ergänzen die Werte und markieren die kritischen Abhängigkeiten.
 
 === 4.2 KI-generierte Vorgangsbezeichnungen
 
@@ -98,7 +96,7 @@ Die KI darf weder Vorgänge hinzufügen oder entfernen noch Dauern, Kanten, Eben
 
 === 4.3 Geplante Fließtextvariante
 
-Eine zweite Aufgabenvariante soll die Vorgänge, Dauern und Abhängigkeiten nicht als strukturierte Liste darstellen, sondern als zusammenhängenden Projekttext beschreiben. Die Studierenden sollen die relevanten Vorgänge und Beziehungen selbst aus dem Text ableiten.
+Eine alternative Darstellungsform soll die Vorgänge, Dauern und Abhängigkeiten nicht als strukturierte Liste darstellen, sondern als zusammenhängenden Projekttext beschreiben. Die Studierenden sollen die relevanten Vorgänge und Beziehungen selbst aus dem Text ableiten.
 
 Diese Fließtextvariante ist noch nicht implementiert. Sie soll später als alternative Ausgabeform zur strukturierten Aufgabenstellung verfügbar sein. Beide Ausgabeformen sollen auf demselben unveränderten Netzplan basieren.
 
@@ -118,17 +116,21 @@ Die Vorwärtsrechnung bestimmt den FAZ eines Vorgangs als größten FEZ seiner u
 
 Die Projektdauer entspricht dem größten FEZ aller Endvorgänge. In der Rückwärtsrechnung erhalten Endvorgänge diesen gemeinsamen Projektendzeitpunkt als SEZ. Für alle übrigen Vorgänge ergibt sich der SEZ aus dem kleinsten SAZ ihrer unmittelbaren Nachfolger. Der SAZ ergibt sich aus SEZ abzüglich Vorgangsdauer. Der Gesamtpuffer wird als Differenz aus SAZ und FAZ berechnet.
 
-Die Berechnung setzt einen gültigen, kreislauffreien Netzplan mit mindestens einem Start- und einem Endvorgang voraus. Eine gesonderte Ausgabe des kritischen Pfads ist im aktuellen Modul noch nicht implementiert.
+Die Berechnung setzt einen gültigen, kreislauffreien Netzplan mit mindestens einem Start- und einem Endvorgang voraus. Eine Kante ist kritisch, wenn beide Vorgänge Gesamtpuffer null haben und der früheste Endzeitpunkt des Vorgängers dem frühesten Anfangszeitpunkt des Nachfolgers entspricht. Die Musterlösung hebt diese Kanten hervor.
 
 === 5.2 Direkter Soll-Ist-Vergleich
 
 Die erste Bewertungsstufe vergleicht jeden Schülerwert unabhängig mit dem entsprechenden Wert der Musterlösung. Für jeden Vorgang werden FAZ, FEZ, SAZ, SEZ und Gesamtpuffer einzeln als richtig oder falsch markiert. Fehlende Werte gelten als falsch. Das Ergebnis enthält die Anzahl richtiger Werte, die Gesamtanzahl und den prozentualen Anteil.
 
-Der direkte Vergleich berücksichtigt noch keine Folgefehler. Ein Fehler in einem frühen Vorgang kann daher zu weiteren als falsch bewerteten Zeitwerten führen, auch wenn diese innerhalb der vom Studierenden selbst fortgeführten Rechnung konsistent wären.
+Der direkte Vergleich liefert die Volltreffer. Bei Typ 1 folgt darauf die Prüfung auf Folgefehler. Typ 2 und der lokale Konsolentest verwenden den direkten Zeitwertvergleich.
 
 === 5.3 Folgefehler und erweiterte Bewertung
 
-Eine differenzierte Folgefehlerbewertung ist als spätere Erweiterung vorgesehen. Dabei soll zwischen einem ursprünglichen Rechen- oder Strukturfehler und rechnerisch korrekten Folgeergebnissen auf Basis eines vorherigen falschen Wertes unterschieden werden. Die konkrete Punkteverteilung und die technische Erkennung werden erst nach der Integration in die vorgesehene Bearbeitungsoberfläche weiter spezifiziert.
+Bei Typ 1 bleiben volle Solltreffer bei einem Punkt. V6 rechnet jede mögliche falsche Zeit zuerst isoliert bis zum Ende durch. Ein zusätzlicher Lauf prüft die Rechnung mit den eingegebenen Zwischenwerten. Ein abweichender Wert, der rechnerisch aus einem früheren Fehler folgt, kann einen halben Punkt erhalten. Der ursprüngliche Fehler sowie fehlende Werte erhalten null Punkte. Die Prüfung umfasst Vorwärtsrechnung, Rückwärtsrechnung und Gesamtpuffer. Die eingegebenen kritischen Verbindungen werden separat in ALADIN geprüft und beziehen sich auf die originale Musterlösung.
+
+Bei Typ 2 ergänzt ALADIN den direkten Zeitwertvergleich um Kennungen, Dauern, gerichtete Abhängigkeiten und Kritisch-Markierungen. Die Maximalpunktzahl beträgt sieben Punkte pro Sollvorgang und zwei pro Sollkante. Eine falsche Verbindung mit mindestens einem relevanten Vorgang kostet 0,5 Punkte. Ihre zusätzliche Kritisch-Markierung verursacht keinen zweiten Abzug. Eine falsche Kritisch-Markierung auf einer gültigen Kante kostet einen halben Pfadpunkt. Zusätzliche Vorgänge und Kanten zwischen zwei nicht relevanten Vorgängen werden ignoriert. KI-Namen, Start- und Endmarkierungen sowie die Position im Editor zählen nicht zur Punktzahl.
+
+Die vollständigen Regeln und Beispiele stehen in der link:Netzplan_Generator_V6/README.md#bewertung-in-carpet[Projektanleitung].
 
 == 6. Lokaler Prototyp und REST-Schnittstelle
 
@@ -143,7 +145,7 @@ Der lokale Testlauf in `main.py` führt die wesentlichen Komponenten zusammen:
 . Schülerlösung über einen von drei Modi bereitstellen: manuelle Eingabe, unveränderte Musterlösung als Testeingabe oder Musterlösung mit einem künstlich um eins erhöhten Wert.
 . Schülerwerte einzeln mit der Musterlösung vergleichen und das Ergebnis ausgeben.
 
-Die beiden automatischen Eingabemodi dienen ausschließlich der Prüfung des Lösungsvergleichs und ersetzen keine spätere Schüleroberfläche.
+Die beiden automatischen Eingabemodi testen den direkten Lösungsvergleich. Die Bearbeitung in Carpet verwendet die beiden beschriebenen Aufgabentypen.
 
 === 6.2 REST-Schnittstelle
 
@@ -155,10 +157,12 @@ Die Datei `api.py` stellt einen einfachen HTTP-Entwicklungsserver bereit. Die ve
 |GET |`/health` |Statusprüfung des Dienstes
 |GET |`/api/v1/profile` |Rückgabe der verfügbaren Schwierigkeitsprofile
 |POST |`/api/v1/netzplaene` |Erzeugung eines Netzplans, optional mit KI-Bezeichnungen
+|POST |`/api/v1/aladin/items` |Erzeugung von Itemdaten und DOT für ALADIN
+|POST |`/api/v1/aladin/grade` |Zeitwertvergleich und Musterlösungsansichten als DOT
 |GET |`/api/v1/netzplan.svg` |Abruf der zuletzt erzeugten SVG-Datei
 |===
 
-Der POST-Endpunkt akzeptiert ein JSON-Objekt mit `schwierigkeitsgrad` und `ki_bezeichnungen`. Bei aktivierter KI-Namensgebung wird die Gemini Developer API aufgerufen. Die Antwort enthält den strukturierten Netzplan, die Vorgangsbezeichnungen, den Aufgabentext und die URL der SVG-Datei. Die Musterlösung und eine Schnittstelle zur Schülerabgabe und Bewertung werden derzeit nicht über die API bereitgestellt.
+Der POST-Endpunkt akzeptiert ein JSON-Objekt mit `schwierigkeitsgrad` und `ki_bezeichnungen`. Bei aktivierter KI-Namensgebung wird die Gemini Developer API aufgerufen. Die Antwort enthält den strukturierten Netzplan, die Vorgangsbezeichnungen, den Aufgabentext und die URL der SVG-Datei. Der ALADIN-Erzeugungsendpunkt liefert strukturierte Itemdaten mit Musterlösung. Der Bewertungsendpunkt erhält die Zeitwertantwort und liefert Einzelbewertungen sowie Graphviz-DOT für beide Musterlösungsansichten.
 
 Der Server verwendet `HTTPServer`, verarbeitet Anfragen nacheinander und besitzt keine Authentifizierung. Er ist daher ausschließlich als Entwicklungs- und Integrationsprototyp vorgesehen und nicht für einen öffentlichen Produktivbetrieb geeignet.
 
@@ -166,7 +170,7 @@ Der Server verwendet `HTTPServer`, verarbeitet Anfragen nacheinander und besitzt
 
 Der Container basiert auf Python 3.12, installiert Graphviz und die in `requirements.txt` aufgeführten Python-Abhängigkeiten. Die API wird innerhalb des Containers auf Port 8000 gestartet. Docker Compose stellt den Dienst lokal unter `http://localhost:8000` bereit und bindet den Ausgabeordner ein.
 
-Der optionale Gemini-API-Schlüssel wird über die Umgebungsvariable `GEMINI_API_KEY` übergeben. Für lokale Entwicklungsumgebungen kann dafür eine nicht versionierte `.env`-Datei im V5-Projektordner verwendet werden. Ein Beispiel ohne echten Schlüssel liegt in `.env.example`.
+Der optionale Gemini-API-Schlüssel wird über die Umgebungsvariable `GEMINI_API_KEY` übergeben. Für lokale Entwicklungsumgebungen kann dafür eine nicht versionierte `.env`-Datei im V6-Projektordner verwendet werden. Ein Beispiel ohne echten Schlüssel liegt in `.env.example`.
 
 == 7. Projektstruktur und Module
 
@@ -177,9 +181,9 @@ Der optionale Gemini-API-Schlüssel wird über die Umgebungsvariable `GEMINI_API
 |`netzplan/ki_aufgabenstellung.py` |Datenaufbereitung, Gemini-Aufruf und Validierung der Vorgangsbezeichnungen
 |`netzplan/aufgabenstellung.py` |Erzeugung der strukturierten Aufgabenstellung
 |`netzplan/netzplan_ausgabe.py` |Erzeugung der SVG-Darstellung mit Graphviz
-|`netzplan/musterloesung.py` |Berechnung der Musterlösung und direkter Soll-Ist-Vergleich
+|`netzplan/musterloesung.py` |Musterlösung, direkter Zeitwertvergleich und Folgefehlerbewertung für Typ 1
 |`main.py` |Lokaler Konsolenablauf und Testmodi
-|`api.py` |REST-Schnittstelle für die spätere Integration
+|`api.py` |REST-Schnittstelle für die lokale Ausführung und ALADIN
 |`tests/` |Automatisierte Tests der Generierungs-, Bewertungs-, KI- und API-Komponenten
 |`docs/` |Einrichtungs- und technische Ablaufdokumentation
 |===
@@ -200,25 +204,17 @@ Die KI-Tests verwenden simulierte Antworten und benötigen keinen echten API-Sch
 * Strukturierte Aufgabenstellung mit unmittelbaren Vorgängern und Vorgangsdauern.
 * Optionale KI-generierte Vorgangsbezeichnungen über die Gemini Developer API.
 * Berechnung der Musterlösung für FAZ, FEZ, SAZ, SEZ und Gesamtpuffer.
-* Direkter Einzelvergleich der Schülerwerte mit der Musterlösung.
+* Zeitwertvergleich für beide Typen und Folgefehlerbewertung für Typ 1.
+* Kritischer Pfad, grafischer Editor für Typ 2 und Rückmeldung über ALADIN und Carpet.
 * Lokale Konsoleneingabe mit zwei automatischen Testmodi.
 * Einfache REST-Schnittstelle und Docker-Konfiguration.
 
 === 9.2 Noch offen
 
-* Zusammenhängende, KI-generierte Fließtext-Aufgabenvariante.
-* Folgefehlerbewertung und differenzierte Punktevergabe.
-* Gesonderte Ermittlung und Bewertung des kritischen Pfads.
-* Grafische Eingabe und Bearbeitung der Netzplanaufgabe.
-* Schnittstelle zur Übermittlung und Bewertung von Schülerlösungen.
-* Vollständige Integration und Erprobung in VocationALADIN.
-* Weitere Schwierigkeitsprofile und zusätzliche Netzplanparameter.
-* Prüfung und gegebenenfalls Vermeidung transitiver Redundanzen in der Strukturerweiterung.
-* Erweiterung der REST-Schnittstelle um geeignete Validierungs-, Fehler- und Bewertungsfunktionen.
-
-=== 9.3 Weiteres Vorgehen
-
-Der nächste Entwicklungsschritt umfasst die Prüfung des vollständigen Docker- und Gemini-Ablaufs sowie die systematische Durchsicht der vorhandenen Module. Anschließend soll die KI-Aufgabengenerierung um die Fließtextvariante erweitert werden. Die Bewertungslogik für Folgefehler wird nach der Anbindung an VocationALADIN konkretisiert, damit die tatsächliche Eingabe- und Bearbeitungssituation berücksichtigt werden kann.
+* Zusammenhängende Fließtext-Aufgabenvariante.
+* Weitere Schwierigkeitsprofile und zusätzliche Anordnungsbeziehungen.
+* Prüfung und gegebenenfalls Vermeidung transitiver Redundanzen.
+* Weitere Ende-zu-Ende-Erprobung der lokalen ALADIN-Integration.
 
 == 10. Begriffserläuterungen
 

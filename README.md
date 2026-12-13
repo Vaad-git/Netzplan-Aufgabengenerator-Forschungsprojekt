@@ -1,21 +1,40 @@
-# Netzplan-Aufgabengenerator
+# Netzplan-Aufgabengenerator V6
 
-Forschungs- und Entwicklungsprojekt zur dynamischen Erzeugung, Darstellung und Bewertung von Netzplanaufgaben im Kontext von VocationALADIN.
+Forschungsprojekt zur dynamischen Erzeugung und Bewertung von Netzplanaufgaben für VocationALADIN. Der aktuelle Entwicklungsstand liegt in [Netzplan_Generator_V6](Netzplan_Generator_V6/).
 
-## Aktueller Entwicklungsstand
+| Aufgabentyp in Carpet | Eingabe und Bewertung |
+| --- | --- |
+| **Typ 1 · Zeitwerte berechnen** | Vorgegebenen Netzplan lesen, FAZ, FEZ, SAZ, SEZ und Gesamtpuffer eintragen und kritische Verbindungen als gerichtete Paare angeben. Exakte Zeitwerte zählen einen Punkt, nachvollziehbare Folgefehler einen halben Punkt. |
+| **Typ 2 · Netzplan selbst erstellen** | Vorgänge, Dauern, Werte und gerichtete Kanten im LOOM-Editor erfassen. ALADIN bewertet die Struktur und den kritischen Pfad. Für Zeitwerte gilt der direkte Sollvergleich. |
 
-Der aktive Entwicklungsstand befindet sich in [`Netzplan_Generator_V5/`](Netzplan_Generator_V5/). V5 umfasst die zufällige Netzplangenerierung, die SVG-Ausgabe, eine strukturierte Aufgabenstellung, optionale KI-generierte Vorgangsbezeichnungen über die Gemini Developer API, die Musterlösungsberechnung sowie einen direkten Einzelvergleich mit einer Schülerlösung. Zusätzlich stehen ein lokaler Konsolentest und eine einfache REST-Schnittstelle zur Verfügung.
+Der Generator erzeugt einen gerichteten, kreislauffreien Netzplan samt strukturierter Aufgabenstellung und Musterlösung. KI-Bezeichnungen sind optional. V6 stellt die Daten und den Zeitwertvergleich über HTTP bereit. Die Aufgabenbearbeitung und Gesamtbewertung entstehen im Zusammenspiel mit ALADIN, Carpet und LOOM.
 
-Die Funktionen und bekannten Einschränkungen sind in der [V5-Projektdokumentation](Netzplan_Generator_V5/README.md) beschrieben. Die [technische Ablaufübersicht](Netzplan_Generator_V5/docs/Netzplan_Generator_V5_Ablaufuebersicht.adoc) dokumentiert den Aufbau und die Generierungslogik.
+## Versionsstände
 
-## Repository-Struktur
+| Stand | Inhalt |
+| --- | --- |
+| [V5-Archiv](old/Netzplan_Generator_V5/) | Veröffentlichter Generatorstand von GitHubs Hauptbranch vor der ALADIN-Anbindung. Er enthält optionale KI-Bezeichnungen, lokale SVG-Ausgabe und den direkten Soll-Ist-Vergleich. |
+| [V6](Netzplan_Generator_V6/) | Aktiver Generator mit ALADIN-Anbindung für beide Aufgabentypen und Folgefehlerbewertung bei Typ 1. |
 
-```text
-Netzplan-Aufgabengenerator-Forschungsprojekt/
-├── Netzplan_Generator_V5/    # Aktiver Entwicklungsstand
-├── Backup/                   # Historische Prototypen V3 und V4
-├── konzept-netzplangenerator-v4.adoc  # Historisches Konzept V4
-└── README.md                 # Repository-Übersicht
-```
+Der [V5-Quellstand auf GitHub](https://github.com/Vaad-git/Netzplan-Aufgabengenerator-Forschungsprojekt/tree/c3d79bdb147d20376a4d1bcd3413dae245412fd1/Netzplan_Generator_V5) ist im Archiv unverändert erhalten. Die ALADIN-Endpunkte und die Folgefehlerbewertung gehören zum aktuellen Generator V6.
 
-Die Verzeichnisse `Backup/Python_Prototyp_V3/`, `Backup/Netzplan_Generator_V4/` und das separate Konzeptdokument V4 sind historische Entwicklungsstände. Sie werden in dieser Projektfassung nicht aktualisiert.
+## Lokal starten
+
+Docker Desktop starten und aus dem Repository-Hauptverzeichnis ausführen:
+
+~~~powershell
+cd Netzplan_Generator_V6
+docker compose up --build
+~~~
+
+Die Generator-API ist anschließend unter http://127.0.0.1:8000/health erreichbar. Für die Benutzeroberfläche muss der lokale ALADIN-/Carpet-Stack separat laufen. Falls ein alter V5-Container noch Port 8000 belegt, siehe die Projektanleitung.
+
+## Dokumentation und Archiv
+
+- [Projektanleitung](Netzplan_Generator_V6/README.md) mit Start, Schnittstellen und den Bewertungsregeln beider Aufgabentypen
+- [Projektkonzept V6](konzept-netzplangenerator-v6.adoc) mit fachlichem Modell, Umsetzung und offenen Punkten
+- [Technische Ablaufübersicht](Netzplan_Generator_V6/docs/Netzplan_Generator_V6_Ablaufuebersicht.adoc)
+- [Optionale KI-Einrichtung](Netzplan_Generator_V6/docs/KI_SETUP.md)
+- [Historische Stände](old/) und [frühere Prototypen](Backup/)
+
+Die lokale Datei .env und erzeugte SVG-Dateien sind vom Git-Stand ausgeschlossen.

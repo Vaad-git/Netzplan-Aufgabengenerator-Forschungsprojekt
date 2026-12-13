@@ -3,8 +3,8 @@
 import unittest
 from pathlib import Path
 
-from generator import netzplan_generieren, netzplan_validieren
-from netzplan_ausgabe import netzplan_ausgeben
+from netzplan.generator import netzplan_generieren, netzplan_validieren
+from netzplan.netzplan_ausgabe import netzplan_ausgeben
 
 
 class NetzplanTests(unittest.TestCase):
