@@ -1,6 +1,6 @@
 # Gemini Developer API – Einrichtung
 
-Die optionale KI-Namensgebung verwendet die Gemini Developer API. Für die API-Kommunikation wird das offizielle Python-Paket `google-genai` eingesetzt. Der API-Schlüssel wird ausschließlich über die Umgebungsvariable `GEMINI_API_KEY` bereitgestellt.
+Typ 1 kann optional Vorgangsbezeichnungen über die Gemini Developer API anfordern. Bei Typ 2 formuliert Gemini das Projektszenario und die Vorgangsbezeichnungen. Dafür ist der Schlüssel erforderlich, auch wenn der API-Parameter `ki_bezeichnungen` auf `false` steht. Für die API-Kommunikation wird das offizielle Python-Paket `google-genai` eingesetzt. Der API-Schlüssel wird ausschließlich über die Umgebungsvariable `GEMINI_API_KEY` bereitgestellt.
 
 ## 1. API-Schlüssel erstellen
 
@@ -98,6 +98,10 @@ $antwort.aufgabenstellung
 ```
 
 Die SVG kann unter `http://localhost:8000/api/v1/netzplan.svg` im Browser geöffnet werden. Alternativ befindet sich die Datei lokal unter `ausgaben/netzplan.svg`. Jede erfolgreiche Generierung überschreibt die vorherige SVG-Datei.
+
+### Typ 2 lokal prüfen
+
+Starte `python main.py --aufgabentyp graphisch` und wähle eine Schwierigkeit. Für den laufenden Docker-Container kann ein POST auf `/api/v1/netzplaene` mit `"aufgabentyp": "graphisch"` denselben Text erzeugen. Der Dienst liefert HTTP `502`, wenn Gemini wegen eines fehlenden Schlüssels, eines Transportfehlers oder wiederholt ungültiger Antworten keinen Text bereitstellen kann.
 
 ## 6. Tests
 

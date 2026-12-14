@@ -81,3 +81,15 @@ def aufgabenstellung_generieren(netzplan, bezeichnungen=None):
     ])
 
     return "\n".join(zeilen)
+
+
+def grafischen_arbeitsauftrag_anfuegen(projektbeschreibung):
+    """Ergänzt den festen Arbeitsauftrag für den grafischen Aufgabentyp."""
+    return (
+        f"{projektbeschreibung}\n\n"
+        "Aufgabe:\n"
+        "Erstellen Sie den Netzplan grafisch. Tragen Sie für jeden Vorgang die Kennung, "
+        "Bezeichnung und Dauer ein und bilden Sie die direkten Abhängigkeiten ab. "
+        "Berechnen Sie FAZ, FEZ, SAZ, SEZ und den Gesamtpuffer. "
+        "Markieren Sie die kritischen Verbindungen."
+    )

@@ -1,11 +1,18 @@
 """Lokaler Testlauf: Netzplan, Aufgabenstellung und Lösungsvergleich."""
 
+import argparse
 import random
 
 from netzplan.generator import SCHWIERIGKEITSPROFILE, netzplan_generieren
 from netzplan.netzplan_ausgabe import netzplan_ausgeben
-from netzplan.aufgabenstellung import aufgabenstellung_generieren
-from netzplan.ki_aufgabenstellung import bezeichnungen_mit_ki_generieren
+from netzplan.aufgabenstellung import (
+    aufgabenstellung_generieren,
+    grafischen_arbeitsauftrag_anfuegen,
+)
+from netzplan.ki_aufgabenstellung import (
+    aufgabenstellung_mit_ki_generieren,
+    bezeichnungen_mit_ki_generieren,
+)
 from netzplan.musterloesung import (
     WERTE,
     musterloesung_berechnen,
@@ -199,7 +206,7 @@ def vergleichsergebnis_ausgeben(vergleich, bezeichnungen=None):
         print("Gesamtbewertung: Die Lösung enthält Fehler.")
 
 
-def main():
+def main(aufgabentyp="zeitwerte"):
     """Führt einen vollständigen lokalen Testlauf durch."""
 
     # 1. Netzplan einmal erzeugen.
@@ -214,6 +221,12 @@ def main():
             break
         print("Ungültige Auswahl. Erlaubte Eingaben: 1, 2 oder 3.")
     plan = netzplan_generieren(profile[int(auswahl) - 1])
+
+    if aufgabentyp == "graphisch":
+        print("KI formuliert die Projektbeschreibung ...")
+        ki_ergebnis = aufgabenstellung_mit_ki_generieren(plan)
+        print("\n" + grafischen_arbeitsauftrag_anfuegen(ki_ergebnis["aufgabenstellung"]))
+        return
 
     # 2. Vorgangsbezeichnungen über die Gemini API erzeugen.
     print("KI erstellt passende Vorgangsbezeichnungen ...")
@@ -254,4 +267,10 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--aufgabentyp", choices=("zeitwerte", "graphisch"), default="zeitwerte")
+    argumente = parser.parse_args()
+    try:
+        main(argumente.aufgabentyp)
+    except RuntimeError as fehler:
+        parser.exit(1, f"{fehler}\n")

@@ -10,7 +10,7 @@ Projektseminar VocationALADIN – Wintersemester 2026/2027
 
 Das Projekt erzeugt individuelle Netzplanaufgaben mit zufällig bestimmten Vorgängen, Dauern und Abhängigkeiten. V6 stellt Aufgaben und Zeitwertbewertungen über HTTP für VocationALADIN bereit. Carpet übernimmt die Aufgabenauswahl und Ergebnisansicht. LOOM stellt den vorgegebenen Plan oder den grafischen Editor dar.
 
-Typ 1 gibt den Netzplan vor und erfasst berechnete Zeitwerte sowie den kritischen Pfad. Typ 2 lässt den Netzplan selbst zeichnen und bewertet dessen Struktur. Die optionale Gemini-Anbindung ergänzt Vorgangsbezeichnungen. Für lokale Einzeltests stehen weiterhin die Konsole und der SVG-Export zur Verfügung.
+Typ 1 gibt den Netzplan vor und erfasst berechnete Zeitwerte sowie den kritischen Pfad. Typ 2 lässt den Netzplan selbst zeichnen und bewertet dessen Struktur. Gemini ergänzt bei Typ 1 optional Vorgangsbezeichnungen und formuliert bei Typ 2 die Projektbeschreibung samt Bezeichnungen. Für lokale Einzeltests stehen weiterhin die Konsole und der SVG-Export zur Verfügung.
 
 == 2. Fachliche Grundlagen und Generierungsparameter
 
@@ -94,11 +94,11 @@ Die KI soll kurze, eindeutige und zueinander passende Tätigkeitsbezeichnungen f
 
 Die KI darf weder Vorgänge hinzufügen oder entfernen noch Dauern, Kanten, Ebenen oder sonstige Netzplandaten verändern. Die technischen Vorgangskennungen bleiben als stabile Referenzen erhalten und werden in der Grafik ergänzend angezeigt. Bei einem lokalen Konsolenlauf kann bei fehlender API-Konfiguration oder einem KI-Fehler auf die technischen Kennungen zurückgegriffen werden. Bei einer explizit mit KI angeforderten REST-Anfrage wird ein API-Fehler als Fehlerantwort zurückgegeben.
 
-=== 4.3 Geplante Fließtextvariante
+=== 4.3 KI-Fließtext für Typ 2
 
 Eine alternative Darstellungsform soll die Vorgänge, Dauern und Abhängigkeiten nicht als strukturierte Liste darstellen, sondern als zusammenhängenden Projekttext beschreiben. Die Studierenden sollen die relevanten Vorgänge und Beziehungen selbst aus dem Text ableiten.
 
-Diese Fließtextvariante ist noch nicht implementiert. Sie soll später als alternative Ausgabeform zur strukturierten Aufgabenstellung verfügbar sein. Beide Ausgabeformen sollen auf demselben unveränderten Netzplan basieren.
+Bei `graphisch` erzeugt Gemini die Projektbeschreibung in einer strukturierten JSON-Antwort mit `bezeichnungen` und `aufgabenstellung`. Bei der ersten Erwähnung steht die passende Kennung und Dauer direkt hinter der Bezeichnung. Python prüft Kennungen, Dauern, Textform und auffällige Lösungs- oder Gleichzeitigkeitshinweise. Ob alle Abhängigkeiten in den freien Sätzen vollständig und eindeutig ausgedrückt sind, erfordert weiterhin eine fachliche Prüfung. Der Generator hängt den Arbeitsauftrag an und verwendet für die Musterlösung ausschließlich die ursprünglichen Netzplandaten.
 
 == 5. Musterlösung und Bewertung
 
@@ -162,7 +162,7 @@ Die Datei `api.py` stellt einen einfachen HTTP-Entwicklungsserver bereit. Die ve
 |GET |`/api/v1/netzplan.svg` |Abruf der zuletzt erzeugten SVG-Datei
 |===
 
-Der POST-Endpunkt akzeptiert ein JSON-Objekt mit `schwierigkeitsgrad` und `ki_bezeichnungen`. Bei aktivierter KI-Namensgebung wird die Gemini Developer API aufgerufen. Die Antwort enthält den strukturierten Netzplan, die Vorgangsbezeichnungen, den Aufgabentext und die URL der SVG-Datei. Der ALADIN-Erzeugungsendpunkt liefert strukturierte Itemdaten mit Musterlösung. Der Bewertungsendpunkt erhält die Zeitwertantwort und liefert Einzelbewertungen sowie Graphviz-DOT für beide Musterlösungsansichten.
+Der POST-Endpunkt akzeptiert ein JSON-Objekt mit `schwierigkeitsgrad`, `aufgabentyp` und `ki_bezeichnungen`. Typ 1 nutzt Gemini bei eingeschalteter Namensgebung. Typ 2 fordert immer den Gemini-Fließtext an und meldet Generierungsfehler als HTTP `502`. Die Antwort enthält den strukturierten Netzplan, die Vorgangsbezeichnungen, den Aufgabentext und die URL der SVG-Datei. Der ALADIN-Erzeugungsendpunkt liefert strukturierte Itemdaten mit Musterlösung. Der Bewertungsendpunkt erhält die Zeitwertantwort und liefert Einzelbewertungen sowie Graphviz-DOT für beide Musterlösungsansichten.
 
 Der Server verwendet `HTTPServer`, verarbeitet Anfragen nacheinander und besitzt keine Authentifizierung. Er ist daher ausschließlich als Entwicklungs- und Integrationsprototyp vorgesehen und nicht für einen öffentlichen Produktivbetrieb geeignet.
 
@@ -202,7 +202,7 @@ Die KI-Tests verwenden simulierte Antworten und benötigen keinen echten API-Sch
 * Prüfung der wesentlichen strukturellen Gültigkeitsbedingungen.
 * Ableitung der Ebenen und SVG-Ausgabe.
 * Strukturierte Aufgabenstellung mit unmittelbaren Vorgängern und Vorgangsdauern.
-* Optionale KI-generierte Vorgangsbezeichnungen über die Gemini Developer API.
+* Optionale KI-Vorgangsbezeichnungen bei Typ 1 und KI-Fließtext mit Bezeichnungen bei Typ 2.
 * Berechnung der Musterlösung für FAZ, FEZ, SAZ, SEZ und Gesamtpuffer.
 * Zeitwertvergleich für beide Typen und Folgefehlerbewertung für Typ 1.
 * Kritischer Pfad, grafischer Editor für Typ 2 und Rückmeldung über ALADIN und Carpet.
@@ -211,7 +211,7 @@ Die KI-Tests verwenden simulierte Antworten und benötigen keinen echten API-Sch
 
 === 9.2 Noch offen
 
-* Zusammenhängende Fließtext-Aufgabenvariante.
+* Fließtext im Carpet-Ablauf prüfen, den KI-Schalter für Typ 2 anpassen und die Workflow-Kompatibilitätsversion für neue Aufgaben erhöhen.
 * Benutzerdefinierte Schwierigkeitsprofile mit voneinander abhängigen, umsetzbaren Parameterbereichen.
 * Freischaltung von „Mittel“ und „Schwer“ im ALADIN-Workflow und Oberflächentest für beide Aufgabentypen.
 * Zusätzliche Anordnungsbeziehungen.

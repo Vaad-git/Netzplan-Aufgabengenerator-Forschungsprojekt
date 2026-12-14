@@ -6,7 +6,7 @@
 
 == 1. Zweck und Entwicklungsstand
 
-V6 ist ein Entwicklungsprototyp zur Erzeugung und Verarbeitung dynamischer Netzplanaufgaben. Die Implementierung umfasst die Generierung einer gerichteten, kreislauffreien Netzstruktur, eine SVG-Ausgabe, eine strukturierte Aufgabenstellung, optionale KI-generierte Vorgangsbezeichnungen, die Berechnung einer Musterlösung sowie einen direkten Einzelvergleich von Schülerwerten und Musterlösung.
+V6 ist ein Entwicklungsprototyp zur Erzeugung und Verarbeitung dynamischer Netzplanaufgaben. Die Implementierung umfasst die Generierung einer gerichteten, kreislauffreien Netzstruktur, eine SVG-Ausgabe, eine strukturierte Aufgabenstellung mit optionalen KI-Vorgangsbezeichnungen bei Typ 1, eine KI-Projektbeschreibung bei Typ 2, die Berechnung einer Musterlösung sowie einen direkten Einzelvergleich von Schülerwerten und Musterlösung.
 
 Die technische Dokumentation beschreibt den aktuellen Codezustand. Nicht implementierte Funktionen werden ausdrücklich als offene Erweiterungen gekennzeichnet.
 
@@ -44,7 +44,7 @@ Netzplan_Generator_V6/
 |===
 | Modul | Aufgabe
 | `netzplan/generator.py` | Schwierigkeitsprofile, zufällige Netzstruktur, Ebenen und Validierung
-| `netzplan/ki_aufgabenstellung.py` | Aufbereitung der Netzplandaten, Gemini-Anfrage und Validierung der KI-Bezeichnungen
+| `netzplan/ki_aufgabenstellung.py` | Aufbereitung der Netzplandaten, Gemini-Anfrage und Validierung der Bezeichnungen und des Fließtexts
 | `netzplan/aufgabenstellung.py` | Erzeugung einer strukturierten Aufgabenstellung mit Vorgängen, Dauern und direkten Abhängigkeiten
 | `netzplan/musterloesung.py` | Vorwärts- und Rückwärtsrechnung sowie direkter Soll-Ist-Vergleich
 | `netzplan/netzplan_ausgabe.py` | Erzeugung der SVG-Grafik mit Graphviz
@@ -124,7 +124,7 @@ Die Validierung entfernt oder repariert keine Kanten. Ein ungültiger Kandidat f
 
 Optional werden KI-Bezeichnungen angezeigt. Die technische ID bleibt ergänzend in eckigen Klammern erhalten, beispielsweise `Maschinen vorbereiten [A]`. Ohne KI-Bezeichnungen werden die technischen IDs verwendet.
 
-Die Ausgabe ist keine freie Projektgeschichte. Sie legt Vorgänge, Dauern und direkte Abhängigkeiten explizit offen. Eine alternative zusammenhängende Projektbeschreibung, aus der Lernende die Abhängigkeiten selbst ableiten müssen, ist noch nicht implementiert.
+Die strukturierte Ausgabe für Typ 1 legt Vorgänge, Dauern und direkte Abhängigkeiten explizit offen.
 
 === 5.2 KI-Namensgebung mit Gemini
 
@@ -142,7 +142,13 @@ Der Prompt verlangt kurze, eindeutige, deutschsprachige Tätigkeitsbezeichnungen
 
 Die Antwort wird als JSON angefordert und anschließend formal geprüft. Die Validierung stellt sicher, dass genau die vorhandenen IDs zurückgegeben werden, keine Bezeichnung leer oder zu lang ist und keine Bezeichnung doppelt verwendet wird. Die fachliche Plausibilität und der gemeinsame Projektkontext können durch diese formalen Prüfungen nicht vollständig garantiert werden und müssen bei der Qualitätsbewertung zusätzlich betrachtet werden.
 
-Die KI verändert ausschließlich die Bezeichnungen. Vorgangszahl, technische IDs, Dauern, Ebenen und Kanten bleiben unverändert. Ohne verfügbaren API-Schlüssel oder bei einem API-Fehler verwendet der lokale Konsolenablauf ersatzweise die technischen IDs.
+Bei Typ 1 erzeugt die KI ausschließlich die Bezeichnungen. Vorgangszahl, technische IDs, Dauern, Ebenen und Kanten bleiben unverändert. Ohne verfügbaren API-Schlüssel oder bei einem API-Fehler verwendet der lokale Konsolenablauf ersatzweise die technischen IDs.
+
+=== 5.3 KI-Fließtext für Typ 2
+
+`aufgabenstellung_mit_ki_generieren()` nutzt dieselbe Datenaufbereitung und denselben Gemini-Client wie Typ 1. Das JSON-Schema erlaubt genau die beiden Felder `bezeichnungen` und `aufgabenstellung`. `bezeichnungen` enthält genau die technischen Vorgangskennungen mit Zeichenketten als Werten. Als Antwortbudget sind 4096 Ausgabetokens vorgesehen. Das HTTP-Zeitlimit je Gemini-Aufruf beträgt 20 Sekunden. Bei einer formal ungültigen Antwort ist ein zweiter Versuch möglich. Ein API- oder Transportfehler wird direkt gemeldet.
+
+Die Prüfung gleicht Namen, Kennungen und Dauern mit dem Netzplan ab und lehnt zusätzliche Zahlen, Listen, Tabellen sowie auffällige Formulierungen zu Gleichzeitigkeit, Lösungen oder expliziten Selbstabhängigkeiten in Wenn-dann-Sätzen ab. Wiederholungen mit identischer Bezeichnung und Dauer werden ohne die zweite Dauerangabe ausgegeben. Frei formulierte Abhängigkeiten werden dadurch nicht semantisch verifiziert. Python hängt den festen Arbeitsauftrag nach der Prüfung an. Die API formatiert mehrere Absätze als Zeilenumbrüche in `aufgabenstellung`.
 
 == 6. Musterlösung und Bewertung
 
@@ -218,7 +224,7 @@ Die beiden automatischen Modi testen den Vergleich. In Carpet steht Lernenden di
 | `GET` | `/api/v1/netzplan.svg` | Abruf der zuletzt erzeugten SVG-Datei
 |===
 
-Der Entwicklungsendpunkt `/api/v1/netzplaene` akzeptiert `schwierigkeitsgrad`, `ki_bezeichnungen` und `aufgabentyp`. Er liefert unter anderem den Aufgabentext, die SVG-URL und eine DOT-Beschreibung der Musterlösung. Die KI-Namensgebung ist standardmäßig deaktiviert.
+Der Entwicklungsendpunkt `/api/v1/netzplaene` akzeptiert `schwierigkeitsgrad`, `ki_bezeichnungen` und `aufgabentyp`. Er liefert unter anderem den Aufgabentext, die SVG-URL und eine DOT-Beschreibung der Musterlösung. Bei Typ 1 ist die KI-Namensgebung standardmäßig deaktiviert. Typ 2 benötigt unabhängig von `ki_bezeichnungen` einen erfolgreichen Gemini-Aufruf. Fehlschläge liefern HTTP `502`.
 
 `/api/v1/aladin/items` übernimmt dieselben Parameter in einem `params`-Objekt. `/api/v1/aladin/grade` erhält den Netzplan und die Zeitwerte in `answerTable`. Die ALADIN-Endpunkte erzeugen keine SVG-Datei.
 
@@ -267,6 +273,6 @@ Graphviz wird lokal als Systemprogramm benötigt. Im Docker-Image wird Graphviz 
 * Für Typ 2 gibt es keine Folgefehlerbewertung.
 * Eine freie Projektgeschichte als zweite Aufgabenstellungsvariante fehlt.
 * Die REST-Schnittstelle besitzt keine Authentifizierung.
-* Die KI-Bezeichnungen benötigen eine Internetverbindung und einen Gemini-API-Schlüssel. Im kostenlosen API-Tarif können Eingaben zur Produktverbesserung verwendet werden; vertrauliche oder personenbezogene Daten sind daher nicht zu übermitteln.
+* Die KI-Funktionen benötigen eine Internetverbindung und einen Gemini-API-Schlüssel. Im kostenlosen API-Tarif können Eingaben zur Produktverbesserung verwendet werden; vertrauliche oder personenbezogene Daten sind daher nicht zu übermitteln.
 
 Offen bleibt insbesondere die Projekttext-Variante der Aufgabenstellung.

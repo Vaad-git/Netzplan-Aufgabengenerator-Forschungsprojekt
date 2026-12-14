@@ -6,8 +6,14 @@ from pathlib import Path
 import subprocess
 
 from netzplan.generator import SCHWIERIGKEITSPROFILE, netzplan_generieren
-from netzplan.aufgabenstellung import aufgabenstellung_generieren
-from netzplan.ki_aufgabenstellung import bezeichnungen_mit_ki_generieren
+from netzplan.aufgabenstellung import (
+    aufgabenstellung_generieren,
+    grafischen_arbeitsauftrag_anfuegen,
+)
+from netzplan.ki_aufgabenstellung import (
+    aufgabenstellung_mit_ki_generieren,
+    bezeichnungen_mit_ki_generieren,
+)
 from netzplan.musterloesung import folgefehler_bewerten, loesung_vergleichen, musterloesung_berechnen
 from netzplan.netzplan_ausgabe import netzplan_ausgeben, netzplan_dot_beschreibung
 
@@ -38,12 +44,18 @@ def netzplan_daten_erstellen(
         raise ValueError("Der Aufgabentyp muss 'zeitwerte' oder 'graphisch' sein.")
 
     plan = netzplan_generieren(schwierigkeitsgrad)
-    bezeichnungen = bezeichnungen_mit_ki_generieren(plan) if ki_bezeichnungen else {}
+    if aufgabentyp == "graphisch":
+        ki_ergebnis = aufgabenstellung_mit_ki_generieren(plan)
+        bezeichnungen = ki_ergebnis["bezeichnungen"]
+        aufgabenstellung = grafischen_arbeitsauftrag_anfuegen(ki_ergebnis["aufgabenstellung"])
+    else:
+        bezeichnungen = bezeichnungen_mit_ki_generieren(plan) if ki_bezeichnungen else {}
+        aufgabenstellung = aufgabenstellung_generieren(plan, bezeichnungen)
     return {
         **plan,
         "aufgabentyp": aufgabentyp,
         "bezeichnungen": bezeichnungen,
-        "aufgabenstellung": aufgabenstellung_generieren(plan, bezeichnungen),
+        "aufgabenstellung": aufgabenstellung,
         "dotDescription": netzplan_dot_beschreibung(plan, bezeichnungen),
     }
 

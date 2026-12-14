@@ -1,11 +1,17 @@
 """Tests der Aufbereitung und Validierung für die KI-Namensgebung."""
 
+from copy import deepcopy
+import json
 import os
+import sys
+from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from netzplan.ki_aufgabenstellung import (
     _netzplan_fuer_ki_aufbereiten,
+    _fliesstext_validieren,
+    aufgabenstellung_mit_ki_generieren,
     _bezeichnungen_validieren,
     bezeichnungen_mit_ki_generieren,
 )
@@ -62,6 +68,145 @@ class KINamensgebungTests(unittest.TestCase):
         with patch.dict(os.environ, {}, clear=True):
             with self.assertRaisesRegex(RuntimeError, "GEMINI_API_KEY"):
                 bezeichnungen_mit_ki_generieren(self.netzplan)
+
+
+class KIFliesstextTests(unittest.TestCase):
+    def setUp(self):
+        self.netzplan = {
+            "vorgaenge": {
+                "A": {"dauer": 2, "ebene": 1},
+                "B": {"dauer": 1, "ebene": 2},
+                "C": {"dauer": 3, "ebene": 2},
+            },
+            "kanten": [
+                {"vorgaenger": "A", "nachfolger": "B"},
+                {"vorgaenger": "A", "nachfolger": "C"},
+            ],
+        }
+        self.bezeichnungen = {
+            "A": "Gartenfläche vermessen",
+            "B": "Beete anlegen",
+            "C": "Wege pflastern",
+        }
+        self.text = (
+            "Ein Gemeinschaftsgarten entsteht. Das Team beginnt mit der Tätigkeit "
+            "Gartenfläche vermessen (A, 2 Zeiteinheiten).\n\n"
+            "Sobald die Vermessung abgeschlossen ist, kann eine Gruppe Beete anlegen "
+            "(B, 1 Zeiteinheit), während eine andere unabhängig davon mit der Tätigkeit "
+            "Wege pflastern (C, 3 Zeiteinheiten) beginnen kann."
+        )
+        self.antwort = {"bezeichnungen": self.bezeichnungen.copy(), "aufgabenstellung": self.text}
+
+    def test_gueltige_gemini_antwort_mit_schema_und_unveraendertem_plan(self):
+        vorher = deepcopy(self.netzplan)
+        generate_content = Mock(return_value=SimpleNamespace(text=json.dumps(self.antwort)))
+        client = Mock()
+        client.__enter__ = Mock(return_value=SimpleNamespace(
+            models=SimpleNamespace(generate_content=generate_content)
+        ))
+        client.__exit__ = Mock()
+        types = SimpleNamespace(
+            GenerateContentConfig=dict, HttpOptions=dict, HttpRetryOptions=dict
+        )
+        genai = SimpleNamespace(Client=Mock(return_value=client), types=types)
+        with (
+            patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}, clear=True),
+            patch.dict(sys.modules, {"google": SimpleNamespace(genai=genai), "google.genai": genai}),
+        ):
+            ergebnis = aufgabenstellung_mit_ki_generieren(self.netzplan)
+
+        self.assertEqual(ergebnis, self.antwort)
+        self.assertEqual(self.netzplan, vorher)
+        generate_content.assert_called_once()
+        konfiguration = generate_content.call_args.kwargs["config"]
+        self.assertEqual(konfiguration["response_mime_type"], "application/json")
+        self.assertGreater(konfiguration["max_output_tokens"], 1024)
+        schema = konfiguration["response_json_schema"]
+        self.assertEqual(set(schema["required"]), {"bezeichnungen", "aufgabenstellung"})
+        self.assertFalse(schema["additionalProperties"])
+        self.assertEqual(schema["properties"]["bezeichnungen"]["required"], ["A", "B", "C"])
+        self.assertFalse(schema["properties"]["bezeichnungen"]["additionalProperties"])
+        self.assertIn('"direkte_vorgaenger": ["A"]', generate_content.call_args.kwargs["contents"])
+        self.assertNotIn("musterloesung", generate_content.call_args.kwargs["contents"])
+
+    def test_unzulaessige_fliesstexte(self):
+        faelle = {
+            "leer": "",
+            "Vorgang fehlt": self.text.replace(" (C, 3 Zeiteinheiten)", ""),
+            "Kennung unbekannt": self.text.replace("(C,", "(Z,"),
+            "Kennung in Verweis unbekannt": self.text + " Danach kommt [ZZ].",
+            "Dauer falsch": self.text.replace("B, 1 Zeiteinheit", "B, 2 Zeiteinheiten"),
+            "Wiederholte falsche Dauer": self.text + " Beete anlegen (B, 2 Zeiteinheiten).",
+            "Selbstabhaengigkeit": self.text + " Wenn Beete anlegen beendet ist, beginnt Beete anlegen.",
+            "Dauer widerspricht": self.text + " Das Pflastern dauert 4 Tage.",
+            "Dauer widerspricht ohne Ziffer": self.text + " Das Pflastern dauert vier Zeiteinheiten.",
+            "Kennung verwechselt": self.text.replace("Beete anlegen", "Wege pflastern"),
+            "Stichpunkte": "- " + self.text,
+            "Tabelle": "| Vorgang | Dauer |\n" + self.text,
+            "Lösung": self.text + " Der kritische Pfad ist sofort klar.",
+            "Arbeitsauftrag": self.text + "\n\nAufgabe: Zeichnen Sie das Ergebnis.",
+            "Gleichzeitigkeit": self.text + " Beide Arbeiten müssen gleichzeitig beginnen.",
+        }
+        for fall, text in faelle.items():
+            with self.subTest(fall=fall), self.assertRaises(ValueError):
+                _fliesstext_validieren(text, self.netzplan["vorgaenge"], self.bezeichnungen)
+
+    def test_identische_dauer_wird_bei_erneuter_nennung_entfernt(self):
+        text = self.text + " Der Verein freut sich auf Beete anlegen (B, 1 Zeiteinheit)."
+        erwartet = self.text + " Der Verein freut sich auf Beete anlegen."
+        self.assertEqual(
+            _fliesstext_validieren(text, self.netzplan["vorgaenge"], self.bezeichnungen),
+            erwartet,
+        )
+
+    @patch("netzplan.ki_aufgabenstellung._gemini_anfragen")
+    def test_formaler_fehler_kann_einmal_korrigiert_werden(self, gemini):
+        gemini.side_effect = [
+            SimpleNamespace(text="kein JSON"),
+            SimpleNamespace(text=json.dumps(self.antwort)),
+        ]
+        self.assertEqual(aufgabenstellung_mit_ki_generieren(self.netzplan), self.antwort)
+        self.assertEqual(gemini.call_count, 2)
+        self.assertIn("formal ungültig", gemini.call_args.args[2])
+
+    @patch("netzplan.ki_aufgabenstellung._gemini_anfragen")
+    def test_wiederholt_ungueltige_antwort_wird_gemeldet(self, gemini):
+        faelle = [
+            {"bezeichnungen": self.bezeichnungen},
+            {**self.antwort, "bezeichnungen": {"A": "Plan erstellen"}},
+            {**self.antwort, "bezeichnungen": {**self.bezeichnungen, "X": "Test durchführen"}},
+            {**self.antwort, "bezeichnungen": {**self.bezeichnungen, "B": self.bezeichnungen["A"]}},
+            {**self.antwort, "bezeichnungen": {**self.bezeichnungen, "B": " "}},
+            {**self.antwort, "aufgabenstellung": " "},
+            {**self.antwort, "aufgabenstellung": None},
+        ]
+        antworten = [json.dumps(fall) for fall in faelle]
+        antworten.extend(["", "kein JSON", json.dumps(self.antwort).replace(
+            '"A":', '"A": "Andere Bezeichnung", "A":', 1
+        )])
+        for antwort in antworten:
+            with self.subTest(antwort=antwort):
+                gemini.reset_mock()
+                gemini.return_value = SimpleNamespace(text=antwort)
+                with self.assertRaisesRegex(RuntimeError, "Fließtext-Aufgabenstellung"):
+                    aufgabenstellung_mit_ki_generieren(self.netzplan)
+                self.assertEqual(gemini.call_count, 2)
+
+    def test_fehlender_api_schluessel(self):
+        with patch.dict(os.environ, {}, clear=True):
+            with self.assertRaisesRegex(RuntimeError, "GEMINI_API_KEY"):
+                aufgabenstellung_mit_ki_generieren(self.netzplan)
+
+    def test_api_ausfall_wird_nicht_wiederholt(self):
+        genai = SimpleNamespace(Client=Mock(side_effect=OSError("Verbindung unterbrochen")),
+                                types=SimpleNamespace(HttpOptions=dict, HttpRetryOptions=dict))
+        with (
+            patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}, clear=True),
+            patch.dict(sys.modules, {"google": SimpleNamespace(genai=genai), "google.genai": genai}),
+            self.assertRaisesRegex(RuntimeError, "Gemini API ist fehlgeschlagen"),
+        ):
+            aufgabenstellung_mit_ki_generieren(self.netzplan)
+        genai.Client.assert_called_once()
 
 
 if __name__ == "__main__":

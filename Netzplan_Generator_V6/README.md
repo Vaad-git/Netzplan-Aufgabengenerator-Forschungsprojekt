@@ -1,6 +1,6 @@
 # Netzplangenerator V6
 
-V6 ist ein Entwicklungsprototyp zur zufälligen Erzeugung gerichteter, kreislauffreier Netzpläne und zugehöriger Netzplanaufgaben. Der Prototyp umfasst die Netzplangenerierung, die regelbasierte Aufgabenstellung, optionale KI-Vorgangsbezeichnungen mit der Gemini Developer API, die Berechnung einer Musterlösung sowie einen direkten Soll-Ist-Vergleich.
+V6 ist ein Entwicklungsprototyp zur zufälligen Erzeugung gerichteter, kreislauffreier Netzpläne und zugehöriger Netzplanaufgaben. Der Prototyp umfasst die Netzplangenerierung, die strukturierte Aufgabenstellung für Typ 1 und den KI-Fließtext für Typ 2 mit der Gemini Developer API, die Berechnung einer Musterlösung sowie einen direkten Soll-Ist-Vergleich.
 
 ## Funktionsumfang
 
@@ -10,12 +10,12 @@ V6 ist ein Entwicklungsprototyp zur zufälligen Erzeugung gerichteter, kreislauf
 - Validierung der erzeugten Netzstruktur
 - SVG-Ausgabe mit Graphviz
 - Strukturierte Aufgabenstellung mit Vorgangsdauern und direkten Abhängigkeiten
-- Optionale KI-generierte Vorgangsbezeichnungen über die Gemini Developer API
+- Optionale KI-Vorgangsbezeichnungen bei Typ 1, verpflichtender KI-Fließtext mit Vorgangsbezeichnungen bei Typ 2
 - Berechnung von FAZ, FEZ, SAZ, SEZ und Gesamtpuffer
 - Einzelvergleich von Zeitwerten und Musterlösung sowie Teilpunkte für Folgefehler bei Typ 1 in Carpet
 - Lokaler Konsolentest und einfache REST-Schnittstelle
 
-Die zusammenhängende textuelle Projektbeschreibung ist noch nicht implementiert. Die Folgefehlerbewertung ist für Aufgabentyp 1 in Carpet verfügbar.
+Der KI-Fließtext ist Teil des grafischen Aufgabentyps. Die Folgefehlerbewertung ist für Aufgabentyp 1 in Carpet verfügbar.
 
 ## Projektstruktur
 
@@ -44,7 +44,7 @@ Für den lokalen Betrieb werden benötigt:
 
 - Python 3.10 oder neuer
 - Graphviz als Systemprogramm; der Befehl `dot` muss im `PATH` verfügbar sein
-- Für die KI-Namensgebung: ein Gemini-API-Schlüssel und das Python-Paket `google-genai`
+- Für Typ 2 und die optionalen KI-Namen bei Typ 1: ein Gemini-API-Schlüssel und das Python-Paket `google-genai`
 
 Die Python-Abhängigkeiten werden im Projektordner installiert:
 
@@ -54,7 +54,7 @@ python -m pip install -r requirements.txt
 
 ## Gemini API
 
-Die KI-Namensgebung ist optional. Der API-Schlüssel wird über die Umgebungsvariable `GEMINI_API_KEY` bereitgestellt. Eine detaillierte Einrichtung, Hinweise zum kostenlosen Tarif und Datenschutz sowie Fehlerbehebung sind in [`docs/KI_SETUP.md`](docs/KI_SETUP.md) beschrieben.
+Bei Typ 1 ist die KI-Namensgebung optional. Bei Typ 2 sind Gemini und ein gültiger Schlüssel für die Projektbeschreibung erforderlich. Der API-Schlüssel wird über die Umgebungsvariable `GEMINI_API_KEY` bereitgestellt. Eine detaillierte Einrichtung, Hinweise zum kostenlosen Tarif und Datenschutz sowie Fehlerbehebung sind in [`docs/KI_SETUP.md`](docs/KI_SETUP.md) beschrieben.
 
 PowerShell, nur für das aktuelle Terminal:
 
@@ -62,7 +62,7 @@ PowerShell, nur für das aktuelle Terminal:
 $env:GEMINI_API_KEY = "API_SCHLUESSEL"
 ```
 
-Ohne verfügbaren API-Schlüssel bleibt der lokale Prototyp nutzbar; die strukturierte Aufgabenstellung verwendet dann die technischen Vorgangs-IDs.
+Der lokale Konsolentest für Typ 1 verwendet bei fehlendem API-Schlüssel die technischen Vorgangs-IDs.
 
 ## Schwierigkeitsstufen
 
@@ -93,7 +93,7 @@ Zuerst wird die Schwierigkeitsstufe gewählt. Enter übernimmt `Einfach`. Anschl
 2. Automatische Übernahme der Musterlösung als Test
 3. Automatische Übernahme der Musterlösung mit einem zufällig ausgewählten, um eins erhöhten Wert
 
-Die SVG-Datei wird unter `ausgaben/netzplan.svg` gespeichert und bei einer neuen Generierung überschrieben.
+Die SVG-Datei wird unter `ausgaben/netzplan.svg` gespeichert und bei einer neuen Generierung überschrieben. Für einen reinen Texttest von Typ 2 wählst du nach `python main.py --aufgabentyp graphisch` eine Schwierigkeitsstufe. Die Konsole zeigt das Szenario und den festen Arbeitsauftrag.
 
 ## Tests
 
@@ -103,7 +103,7 @@ Alle Tests werden aus dem Verzeichnis `Netzplan_Generator_V6` gestartet:
 python -m unittest discover -s tests -v
 ```
 
-Die Tests für Datenaufbereitung, Antwortvalidierung, Musterlösung, Vergleich und API-Antwortaufbau benötigen keinen gültigen Gemini-API-Schlüssel. Ein echter API-Aufruf wird separat über `python main.py` oder die REST-Schnittstelle mit aktivierter KI-Option geprüft.
+Die Tests für Datenaufbereitung, Antwortvalidierung, Musterlösung, Vergleich und API-Antwortaufbau benötigen keinen gültigen Gemini-API-Schlüssel. Ein echter API-Aufruf wird separat über `python main.py` oder die REST-Schnittstelle mit `ki_bezeichnungen: true` für Typ 1 beziehungsweise `aufgabentyp: "graphisch"` für Typ 2 geprüft.
 
 ## REST-Schnittstelle
 
@@ -142,9 +142,17 @@ Beispiel für eine Anfrage mit KI-Namensgebung:
 
 Der allgemeine Entwicklungsendpunkt `/api/v1/netzplaene` enthält weiterhin die lokale SVG-Testausgabe. Die ALADIN-Endpunkte liefern dagegen strukturierte Itemdaten und erzeugen keine SVG-Datei.
 
+### Auswahl der Aufgabenstellung
+
+`zeitwerte` verwendet die bisherige strukturierte Aufgabenstellung. `ki_bezeichnungen` entscheidet hier, ob Gemini zusätzlich die Tätigkeitstitel liefert. `graphisch` benötigt Gemini für den Fließtext und die Tätigkeitstitel. Bei diesem Typ bleibt `ki_bezeichnungen` für bestehende Aufrufer im Vertrag und beeinflusst den KI-Aufruf nicht. Beide Typen liefern weiterhin `aufgabenstellung` und `bezeichnungen`. Python ergänzt bei `graphisch` den festen Arbeitsauftrag unter dem Projekttext.
+
+Gemini erhält Vorgänge, Dauern, Ebenen und direkte Kanten. Die Antwort muss zu jedem Vorgang genau eine gültige Bezeichnung sowie die passende Namens-, Kennungs- und Dauerangabe im Text liefern, zum Beispiel `Entwurf der Oberfläche (B, 3 Zeiteinheiten)`. Der Generator prüft das Format und offensichtliche Widersprüche. Freie Abhängigkeitssätze können trotz dieser Prüfungen eine Kante mehrdeutig beschreiben oder auslassen. Eine formal ungültige Antwort wird maximal einmal erneut angefordert. Fehlende Konfiguration, Transportfehler und eine erneut ungültige Antwort führen zu HTTP `502` mit einer Fehlermeldung. Bei Typ 2 wird kein Ersatztext ausgegeben.
+
 ### ALADIN und Carpet
 
 Für die spätere Auswahl in Carpet sind `Mittel` und `Schwer` im ALADIN-Workflow `netzplan-item` sowohl in `paramSchema.properties.schwierigkeitsgrad.enum` als auch in der Enum-Liste des Formularfelds zu ergänzen. Bei bestehenden Installationen ist auch der gespeicherte Registry-Eintrag zu aktualisieren. Der Seed wird beim Start nur für fehlende Workflows geladen. Anschließend sollten beide Aufgabentypen mit größeren Tabellen und Graphen in Carpet geprüft werden.
+
+Für die Umstellung des bestehenden Workflows auf den Fließtext sollte dessen `compatibilityVersion` im ALADIN-Seed und in der Registry erhöht werden, damit frühere grafische Aufgaben mit Stichpunkten nicht als neue Generierungen wiederverwendet werden. Carpet sollte bei Typ 2 die optionale KI-Auswahl ausblenden oder als verpflichtend kennzeichnen und eine fehlgeschlagene KI-Generierung verständlich anzeigen. Die bestehende LOOM-Textanzeige ist für erhaltene Zeilenumbrüche und automatische Höhe konfiguriert. Der Darstellungstest mit längeren Absätzen steht aus.
 
 `POST /api/v1/aladin/items` erwartet `schwierigkeitsgrad`, `ki_bezeichnungen` und `aufgabentyp` in einem `params`-Objekt. `aufgabentyp` ist `zeitwerte` (Typ 1, Standard) oder `graphisch` (Typ 2). Die Antwort liefert `stimuli.netzplan` mit Aufgabenstellung, Vorgängen, Kanten und einer Graphviz-DOT-Beschreibung, `stimuli.answerTable` für die Zeitwerteingabe und `solutions.referenceSolution` mit der berechneten Musterlösung.
 
@@ -187,7 +195,7 @@ Die API verwendet derzeit den Python-Standardserver `HTTPServer`, verarbeitet An
 
 ## Docker
 
-Docker installiert Graphviz und die in `requirements.txt` aufgeführten Python-Pakete. Für die optionale KI-Namensgebung kann `GEMINI_API_KEY` über die Umgebungsvariable oder eine lokale `.env`-Datei bereitgestellt werden.
+Docker installiert Graphviz und die in `requirements.txt` aufgeführten Python-Pakete. Für die KI-Funktionen kann `GEMINI_API_KEY` über die Umgebungsvariable oder eine lokale `.env`-Datei bereitgestellt werden.
 
 ```powershell
 docker compose up --build
@@ -217,6 +225,4 @@ Falls V5 mit einem eigenen Compose-Projektnamen gestartet wurde, diesen anstelle
 - Die Strukturerweiterung verhindert doppelte identische Kanten, prüft aber keine transitive Redundanz.
 - Die Zielzahlen für Verzweigungen und Zusammenführungen werden exakt eingehalten. Je Anlauf sind die Suchphasen auf je 256 untersuchte Zwischenstände begrenzt. Nach 200 erfolglosen Anläufen meldet die API einen Generierungsfehler.
 - Typ 2 und der lokale Konsolentest verwenden den direkten Sollvergleich ohne Teilpunkte für Folgefehler.
-- Die KI erzeugt nur Vorgangsbezeichnungen; die Netzstruktur, Dauern und Abhängigkeiten bleiben deterministisch durch den Generator vorgegeben.
-- Die KI-Ausgabe wird formal validiert; eine fachliche Qualitätskontrolle der erzeugten Bezeichnungen bleibt erforderlich.
-- Eine zusammenhängende Fließtext-Aufgabenvariante ist noch offen.
+- Die KI-Ausgabe wird formal validiert. Auch ein formal gültiger Text kann Abhängigkeiten auslassen oder falsch beschreiben. Die fachliche Prüfung der freien Formulierungen bleibt erforderlich.
