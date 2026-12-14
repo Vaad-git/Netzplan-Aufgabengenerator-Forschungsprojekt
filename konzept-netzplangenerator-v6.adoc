@@ -10,7 +10,7 @@ Projektseminar VocationALADIN – Wintersemester 2026/2027
 
 Das Projekt erzeugt individuelle Netzplanaufgaben mit zufällig bestimmten Vorgängen, Dauern und Abhängigkeiten. V6 stellt Aufgaben und Zeitwertbewertungen über HTTP für VocationALADIN bereit. Carpet übernimmt die Aufgabenauswahl und Ergebnisansicht. LOOM stellt den vorgegebenen Plan oder den grafischen Editor dar.
 
-Typ 1 gibt den Netzplan vor und erfasst berechnete Zeitwerte sowie den kritischen Pfad. Typ 2 lässt den Netzplan selbst zeichnen und bewertet dessen Struktur. Gemini ergänzt bei Typ 1 optional Vorgangsbezeichnungen und formuliert bei Typ 2 die Projektbeschreibung samt Bezeichnungen. Für lokale Einzeltests stehen weiterhin die Konsole und der SVG-Export zur Verfügung.
+Typ 1 gibt den Netzplan vor und erfasst berechnete Zeitwerte sowie den kritischen Pfad. Typ 2 lässt den Netzplan selbst zeichnen und bewertet dessen Struktur. Gemini ergänzt optional Vorgangsbezeichnungen für beide Typen. Bei Typ 2 kann Gemini außerdem die Projektbeschreibung samt Bezeichnungen formulieren. Für lokale Einzeltests stehen weiterhin die Konsole und der SVG-Export zur Verfügung.
 
 == 2. Fachliche Grundlagen und Generierungsparameter
 
@@ -98,7 +98,7 @@ Die KI darf weder Vorgänge hinzufügen oder entfernen noch Dauern, Kanten, Eben
 
 Eine alternative Darstellungsform soll die Vorgänge, Dauern und Abhängigkeiten nicht als strukturierte Liste darstellen, sondern als zusammenhängenden Projekttext beschreiben. Die Studierenden sollen die relevanten Vorgänge und Beziehungen selbst aus dem Text ableiten.
 
-Bei `graphisch` erzeugt Gemini die Projektbeschreibung in einer strukturierten JSON-Antwort mit `bezeichnungen` und `aufgabenstellung`. Bei der ersten Erwähnung steht die passende Kennung und Dauer direkt hinter der Bezeichnung. Python prüft Kennungen, Dauern, Textform und auffällige Lösungs- oder Gleichzeitigkeitshinweise. Ob alle Abhängigkeiten in den freien Sätzen vollständig und eindeutig ausgedrückt sind, erfordert weiterhin eine fachliche Prüfung. Der Generator hängt den Arbeitsauftrag an und verwendet für die Musterlösung ausschließlich die ursprünglichen Netzplandaten.
+Bei `graphisch` mit `ki_aufgabenstellung: true` erzeugt Gemini die Projektbeschreibung in einer strukturierten JSON-Antwort mit `bezeichnungen` und `aufgabenstellung`. Bei der ersten Erwähnung steht die technische Kennung in Klammern. Die Dauer ist als Zahl oder Zahlwort in den Satz oder einen eindeutigen Folgesatz eingebettet. Python prüft Kennungen, Dauern, Textform und auffällige Lösungs- oder Gleichzeitigkeitshinweise. Ob alle Abhängigkeiten in den freien Sätzen vollständig und eindeutig ausgedrückt sind, erfordert weiterhin eine fachliche Prüfung. Der Generator hängt den Arbeitsauftrag an und verwendet für die Musterlösung ausschließlich die ursprünglichen Netzplandaten.
 
 == 5. Musterlösung und Bewertung
 
@@ -128,7 +128,7 @@ Der direkte Vergleich liefert die Volltreffer. Bei Typ 1 folgt darauf die Prüfu
 
 Bei Typ 1 bleiben volle Solltreffer bei einem Punkt. V6 rechnet jede mögliche falsche Zeit zuerst isoliert bis zum Ende durch. Ein zusätzlicher Lauf prüft die Rechnung mit den eingegebenen Zwischenwerten. Ein abweichender Wert, der rechnerisch aus einem früheren Fehler folgt, kann einen halben Punkt erhalten. Der ursprüngliche Fehler sowie fehlende Werte erhalten null Punkte. Die Prüfung umfasst Vorwärtsrechnung, Rückwärtsrechnung und Gesamtpuffer. Die eingegebenen kritischen Verbindungen werden separat in ALADIN geprüft und beziehen sich auf die originale Musterlösung.
 
-Bei Typ 2 ergänzt ALADIN den direkten Zeitwertvergleich um Kennungen, Dauern, gerichtete Abhängigkeiten und Kritisch-Markierungen. Die Maximalpunktzahl beträgt sieben Punkte pro Sollvorgang und zwei pro Sollkante. Eine falsche Verbindung mit mindestens einem relevanten Vorgang kostet 0,5 Punkte. Ihre zusätzliche Kritisch-Markierung verursacht keinen zweiten Abzug. Eine falsche Kritisch-Markierung auf einer gültigen Kante kostet einen halben Pfadpunkt. Zusätzliche Vorgänge und Kanten zwischen zwei nicht relevanten Vorgängen werden ignoriert. KI-Namen, Start- und Endmarkierungen sowie die Position im Editor zählen nicht zur Punktzahl.
+Bei Typ 2 ergänzt ALADIN den direkten Zeitwertvergleich um Kennungen, Dauern, gerichtete Abhängigkeiten und Kritisch-Markierungen. Die Maximalpunktzahl beträgt sieben Punkte pro Sollvorgang, einen pro Sollkante für die Struktur und einen zusätzlichen Punkt pro kritischer Sollkante. Eine falsche Verbindung mit mindestens einem relevanten Vorgang kostet 0,5 Punkte. Ihre zusätzliche Kritisch-Markierung verursacht keinen zweiten Abzug. Bei beiden Typen sind unmarkierte nicht kritische Kanten neutral. Eine falsche oder fehlende Markierung kostet 0,5 Punkte. Bei Typ 2 gilt der Markierungsabzug für vorhandene Sollkanten. Zusätzliche Vorgänge und Kanten zwischen zwei nicht relevanten Vorgängen werden ignoriert. KI-Namen, Start- und Endmarkierungen sowie die Position im Editor zählen nicht zur Punktzahl.
 
 Die vollständigen Regeln und Beispiele stehen in der link:Netzplan_Generator_V6/README.md#bewertung-in-carpet[Projektanleitung].
 
@@ -162,7 +162,7 @@ Die Datei `api.py` stellt einen einfachen HTTP-Entwicklungsserver bereit. Die ve
 |GET |`/api/v1/netzplan.svg` |Abruf der zuletzt erzeugten SVG-Datei
 |===
 
-Der POST-Endpunkt akzeptiert ein JSON-Objekt mit `schwierigkeitsgrad`, `aufgabentyp` und `ki_bezeichnungen`. Typ 1 nutzt Gemini bei eingeschalteter Namensgebung. Typ 2 fordert immer den Gemini-Fließtext an und meldet Generierungsfehler als HTTP `502`. Die Antwort enthält den strukturierten Netzplan, die Vorgangsbezeichnungen, den Aufgabentext und die URL der SVG-Datei. Der ALADIN-Erzeugungsendpunkt liefert strukturierte Itemdaten mit Musterlösung. Der Bewertungsendpunkt erhält die Zeitwertantwort und liefert Einzelbewertungen sowie Graphviz-DOT für beide Musterlösungsansichten.
+Der POST-Endpunkt akzeptiert ein JSON-Objekt mit `schwierigkeitsgrad`, `aufgabentyp`, `ki_bezeichnungen` und `ki_aufgabenstellung`. Bei Typ 2 aktiviert `ki_aufgabenstellung` auch die KI-Bezeichnungen. Fehler der jeweils aktivierten Gemini-Funktion werden als HTTP `502` gemeldet. Die Antwort enthält den strukturierten Netzplan, die Vorgangsbezeichnungen, den Aufgabentext und die URL der SVG-Datei. Der ALADIN-Erzeugungsendpunkt liefert strukturierte Itemdaten mit Musterlösung. Der Bewertungsendpunkt erhält die Zeitwertantwort und liefert Einzelbewertungen sowie Graphviz-DOT für beide Musterlösungsansichten.
 
 Der Server verwendet `HTTPServer`, verarbeitet Anfragen nacheinander und besitzt keine Authentifizierung. Er ist daher ausschließlich als Entwicklungs- und Integrationsprototyp vorgesehen und nicht für einen öffentlichen Produktivbetrieb geeignet.
 
@@ -211,7 +211,7 @@ Die KI-Tests verwenden simulierte Antworten und benötigen keinen echten API-Sch
 
 === 9.2 Noch offen
 
-* Fließtext im Carpet-Ablauf prüfen, den KI-Schalter für Typ 2 anpassen und die Workflow-Kompatibilitätsversion für neue Aufgaben erhöhen.
+* Fachliche Prüfung von KI-Fließtexten mit größeren Netzplänen und mehreren Absätzen im Carpet-Ablauf.
 * Benutzerdefinierte Schwierigkeitsprofile mit voneinander abhängigen, umsetzbaren Parameterbereichen.
 * Freischaltung von „Mittel“ und „Schwer“ im ALADIN-Workflow und Oberflächentest für beide Aufgabentypen.
 * Zusätzliche Anordnungsbeziehungen.

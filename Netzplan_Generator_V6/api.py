@@ -32,7 +32,8 @@ ALADIN_TABELLENSPALTEN = [
 
 
 def netzplan_daten_erstellen(
-    schwierigkeitsgrad="Einfach", ki_bezeichnungen=False, aufgabentyp="zeitwerte"
+    schwierigkeitsgrad="Einfach", ki_bezeichnungen=False, aufgabentyp="zeitwerte",
+    *, ki_aufgabenstellung=False,
 ):
     """Erzeugt die vollständigen strukturierten Netzplandaten ohne Bilddatei."""
 
@@ -40,17 +41,25 @@ def netzplan_daten_erstellen(
         raise ValueError("Der Schwierigkeitsgrad muss als Text angegeben werden.")
     if not isinstance(ki_bezeichnungen, bool):
         raise ValueError("ki_bezeichnungen muss true oder false sein.")
+    if not isinstance(ki_aufgabenstellung, bool):
+        raise ValueError("ki_aufgabenstellung muss true oder false sein.")
     if aufgabentyp not in {"zeitwerte", "graphisch"}:
         raise ValueError("Der Aufgabentyp muss 'zeitwerte' oder 'graphisch' sein.")
 
+    if ki_aufgabenstellung and aufgabentyp != "graphisch":
+        raise ValueError("Eine KI-Aufgabenstellung ist nur für Aufgabentyp 2 verfügbar.")
+
     plan = netzplan_generieren(schwierigkeitsgrad)
-    if aufgabentyp == "graphisch":
+    if ki_aufgabenstellung:
         ki_ergebnis = aufgabenstellung_mit_ki_generieren(plan)
         bezeichnungen = ki_ergebnis["bezeichnungen"]
         aufgabenstellung = grafischen_arbeitsauftrag_anfuegen(ki_ergebnis["aufgabenstellung"])
     else:
         bezeichnungen = bezeichnungen_mit_ki_generieren(plan) if ki_bezeichnungen else {}
-        aufgabenstellung = aufgabenstellung_generieren(plan, bezeichnungen)
+        if aufgabentyp == "graphisch":
+            aufgabenstellung = aufgabenstellung_generieren(plan, bezeichnungen, aufgabentyp="graphisch")
+        else:
+            aufgabenstellung = aufgabenstellung_generieren(plan, bezeichnungen)
     return {
         **plan,
         "aufgabentyp": aufgabentyp,
@@ -61,12 +70,14 @@ def netzplan_daten_erstellen(
 
 
 def netzplan_antwort_erstellen(
-    schwierigkeitsgrad="Einfach", ki_bezeichnungen=False, aufgabentyp="zeitwerte"
+    schwierigkeitsgrad="Einfach", ki_bezeichnungen=False, aufgabentyp="zeitwerte",
+    *, ki_aufgabenstellung=False,
 ):
     """Erzeugt Netzplan und Aufgabenstellung samt lokaler SVG-Testgrafik."""
 
     netzplan = netzplan_daten_erstellen(
-        schwierigkeitsgrad, ki_bezeichnungen, aufgabentyp
+        schwierigkeitsgrad, ki_bezeichnungen, aufgabentyp,
+        ki_aufgabenstellung=ki_aufgabenstellung,
     )
     netzplan_ausgeben(netzplan, AUSGABE_DATEI, bezeichnungen=netzplan["bezeichnungen"])
     musterloesung = musterloesung_berechnen(netzplan)
@@ -84,7 +95,7 @@ def aladin_item_antwort_erstellen(params):
     if not isinstance(params, dict):
         raise ValueError("params muss ein JSON-Objekt sein.")
 
-    erlaubte_parameter = {"schwierigkeitsgrad", "ki_bezeichnungen", "aufgabentyp"}
+    erlaubte_parameter = {"schwierigkeitsgrad", "ki_bezeichnungen", "aufgabentyp", "ki_aufgabenstellung"}
     unbekannte_parameter = sorted(set(params) - erlaubte_parameter)
     if unbekannte_parameter:
         raise ValueError(
@@ -95,6 +106,7 @@ def aladin_item_antwort_erstellen(params):
         params.get("schwierigkeitsgrad", "Einfach"),
         params.get("ki_bezeichnungen", False),
         params.get("aufgabentyp", "zeitwerte"),
+        ki_aufgabenstellung=params.get("ki_aufgabenstellung", False),
     )
     musterloesung = musterloesung_berechnen(netzplan)
     solution_dot_description = netzplan_dot_beschreibung(
@@ -339,6 +351,7 @@ class APIHandler(BaseHTTPRequestHandler):
                 schwierigkeitsgrad,
                 ki_bezeichnungen,
                 daten.get("aufgabentyp", "zeitwerte"),
+                ki_aufgabenstellung=daten.get("ki_aufgabenstellung", False),
             )
 
         except (UnicodeDecodeError, json.JSONDecodeError) as fehler:

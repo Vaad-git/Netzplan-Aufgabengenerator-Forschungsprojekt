@@ -181,17 +181,31 @@ def bezeichnungen_mit_ki_generieren(netzplan, modell=GEMINI_MODELL):
         ) from fehler
 
 
-# Die erste Erwähnung verbindet den Namen mit der eindeutigen Kennung und Dauer.
-_VORGANGSANGABE = re.compile(r"\(([A-Z]),[ \t]+([1-9][0-9]*)[ \t]+(Zeiteinheit(?:en)?)\)")
-_KENNUNG = re.compile(r"(?<![\w-])[A-Z](?![\w-])|\[(\w+)\]|\(([A-Z][A-Z0-9]+)\s*,")
+# Die Profile nutzen derzeit Vorgangsdauern zwischen eins und fünfzehn.
+_ZAHLWOERTER = {
+    wort: wert
+    for wert, wort in enumerate(
+        ("null", "eins", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht",
+         "neun", "zehn", "elf", "zwölf", "dreizehn", "vierzehn", "fünfzehn")
+    )
+}
+_ZAHLWOERTER.update(dict.fromkeys(("ein", "eine", "einen", "einem", "einer", "eines"), 1))
+_VORGANGSKENNUNG = re.compile(r"\(([A-Z])\)")
+_DAUERANGABE = re.compile(
+    rf"(?<!\w)([+-]?\d+|{'|'.join(_ZAHLWOERTER)})\s+"
+    r"(?:(?:weitere[nmrs]?|volle[nmrs]?)\s+)?(Zeiteinheit(?:en)?)\b",
+    re.IGNORECASE,
+)
 _LISTENZEILE = re.compile(r"^\s*(?:[-*+\u2022#>]\s|\d+[.)]\s|[|]|```)", re.MULTILINE)
 _LOESUNGSBEGRIFF = re.compile(
     r"\b(?:FAZ|FEZ|SAZ|SEZ|GP|Gesamtpuffer|kritische[rnms]?\s+Pfad\w*)\b", re.IGNORECASE
 )
 _GLEICHZEITIGKEIT = re.compile(
-    r"\b(?:gleichzeitig\w*|zeitgleich\w*|synchron\w*|zur selben Zeit|am selben Tag)\b",
+    r"\b(?:muss|müssen|soll|sollen|nur)\b[^.!?;]*"
+    r"\b(?:gleichzeitig|zeitgleich|synchron|zur selben Zeit|am selben Tag)\b",
     re.IGNORECASE,
 )
+_ABSATZTRENNER = re.compile(r"\n[^\S\n]*\n+")
 _ARBEITSAUFTRAG = re.compile(r"^\s*(?:Aufgabe|Arbeitsauftrag|Musterlösung)\s*:", re.MULTILINE)
 _EINDEUTIGE_STARTBEDINGUNG = re.compile(
     r"\b(?:wenn|sobald|nachdem)\s+([^.!?;,]+),\s+(?:beginnt|startet|folgt|erfolgt)\s+([^.!?;]+)",
@@ -206,7 +220,7 @@ def _json_objekt_ohne_doppelte_schluessel(paare):
     return ergebnis
 
 
-def _fliesstext_validieren(text, vorgaenge, bezeichnungen):
+def _fliesstext_validieren(text, vorgaenge, bezeichnungen, startvorgaenge=()):
     """Prüft die formalen Angaben. Die Bedeutung freier Sätze bleibt unbewertet."""
     if not isinstance(text, str) or not text.strip():
         raise ValueError("Der Aufgabentext fehlt oder ist leer.")
@@ -218,39 +232,25 @@ def _fliesstext_validieren(text, vorgaenge, bezeichnungen):
     if _GLEICHZEITIGKEIT.search(text):
         raise ValueError("Beschreibe unabhängige Abläufe ohne Gleichzeitigkeit vorzugeben.")
 
-    angaben = {}
-    wiederholungen = []
-    for treffer in _VORGANGSANGABE.finditer(text):
-        kennung, dauer, einheit = treffer.groups()
-        if kennung not in vorgaenge:
-            raise ValueError(f"Unbekannte Vorgangsangabe ({kennung}).")
-        solldauer = vorgaenge[kennung]["dauer"]
-        solleinheit = "Zeiteinheit" if solldauer == 1 else "Zeiteinheiten"
-        if dauer != str(solldauer) or einheit != solleinheit:
-            raise ValueError(f"Falsche Dauerangabe für Vorgang {kennung}.")
-        vorher = " ".join(text[:treffer.start()].split())
-        bezeichnung = re.escape(bezeichnungen[kennung])
-        if not re.search(rf"""(?<!\w){bezeichnung}["“”»«]?$""", vorher, re.IGNORECASE):
-            raise ValueError(f"Die Vorgangsbezeichnung für {kennung} fehlt vor der Dauerangabe.")
-        if kennung in angaben:
-            # Gleiche Angabe stehen lassen würde die Dauer im Text unnötig wiederholen.
-            anfang = len(text[:treffer.start()].rstrip(" \t"))
-            wiederholungen.append((anfang, treffer.end()))
-        else:
-            angaben[kennung] = treffer.start()
+    kennungen = _VORGANGSKENNUNG.findall(text)
+    if set(kennungen) - vorgaenge.keys():
+        raise ValueError("Der Aufgabentext enthält unbekannte Vorgangskennungen.")
+    if set(kennungen) != vorgaenge.keys():
+        raise ValueError("Im Aufgabentext fehlen Vorgangskennungen in Klammern.")
+    ohne_kennungen = _VORGANGSKENNUNG.sub("", text)
+    if re.search(r"[()\[\]]", ohne_kennungen):
+        raise ValueError("In Klammern darf nur die technische Kennung stehen, z. B. (B).")
 
-    if angaben.keys() != vorgaenge.keys():
-        raise ValueError("Im Aufgabentext fehlen Vorgänge mit Kennung und Dauer.")
-
-    for treffer in _KENNUNG.finditer(text):
-        kennung = treffer.group(1) or treffer.group(2) or treffer.group()
-        if kennung not in angaben or treffer.start() < angaben[kennung]:
-            raise ValueError("Der Aufgabentext enthält eine unbekannte oder vorzeitig verwendete Kennung.")
-
-    ohne_dauern = _VORGANGSANGABE.sub("", text)
+    absaetze = _ABSATZTRENNER.split(text)
+    if len(vorgaenge) >= 13 and len(absaetze) < 3:
+        raise ValueError("Gliedere den großen Netzplan in mindestens drei thematische Absätze.")
+    if len(startvorgaenge) > 1 and set(startvorgaenge) <= set(_VORGANGSKENNUNG.findall(absaetze[0])):
+        raise ValueError("Führe weitere unabhängige Startvorgänge in späteren Absätzen ein.")
+    _dauerangaben_validieren(absaetze, vorgaenge)
+    ohne_dauern = _DAUERANGABE.sub("", ohne_kennungen)
     if re.search(r"\d|\bZeiteinheit(?:en)?\b", ohne_dauern, re.IGNORECASE):
-        raise ValueError("Außerhalb der Vorgangsangaben stehen weitere Zahlen oder Dauern.")
-    if not re.search(r"[.!?](?:\s|$)", ohne_dauern):
+        raise ValueError("Neben den zugeordneten Vorgangsdauern stehen weitere Zahlen oder Dauern.")
+    if not re.search(r"[.!?](?:\s|$)", text):
         raise ValueError("Die Aufgabenstellung enthält keinen ausformulierten Satz.")
 
     # Bei einer klaren Wenn-dann-Formulierung darf ein Vorgang sich nicht
@@ -264,9 +264,54 @@ def _fliesstext_validieren(text, vorgaenge, bezeichnungen):
             ):
                 raise ValueError("Eine Startbedingung setzt denselben Vorgang bereits voraus.")
 
-    for anfang, ende in reversed(wiederholungen):
-        text = text[:anfang] + text[ende:]
     return text
+
+
+def _dauerangaben_validieren(absaetze, vorgaenge):
+    """Ordnet Zeitangaben den ersten Vorgangsnennungen eines Satzes zu."""
+    bereits_genannt = set()
+    for absatz in absaetze:
+        offene_kennung = None
+        for satz in re.split(r"(?<=[.!?])\s+", absatz):
+            kennungen = []
+            for kennung in _VORGANGSKENNUNG.findall(satz):
+                if kennung not in bereits_genannt:
+                    kennungen.append(kennung)
+                    bereits_genannt.add(kennung)
+            angaben = list(_DAUERANGABE.finditer(satz))
+            for angabe in angaben:
+                davor = satz[:angabe.start()]
+                if re.search(r"\b(?:je|jeweils)\s+$", davor, re.IGNORECASE):
+                    raise ValueError("Nenne die Dauer für den einzelnen Vorgang ohne 'jeweils'.")
+                if re.search(r"\b(?:beginnt|startet|kann|folgt)\b[^,;]*\bnach\s+$",
+                             davor, re.IGNORECASE):
+                    raise ValueError("Die Zeiteinheiten bezeichnen die Vorgangsdauer und keine Wartezeit.")
+
+            # Auch ein kurzer Folgesatz zum selben Vorgang ist zulässig,
+            # sofern darin kein weiterer Vorgang eingeführt wird.
+            if offene_kennung is not None:
+                if kennungen or len(angaben) != 1:
+                    raise ValueError(f"Vorgang {offene_kennung} hat keine eindeutig zugeordnete Dauer.")
+                kennungen = [offene_kennung]
+                offene_kennung = None
+            elif len(kennungen) == 1 and not angaben:
+                offene_kennung = kennungen[0]
+                continue
+
+            if len(kennungen) != len(angaben):
+                raise ValueError(
+                    "Nenne pro Vorgang genau eine Dauer im selben Satz oder eindeutigen Folgesatz."
+                )
+            for kennung, angabe in zip(kennungen, angaben):
+                zahl, einheit = angabe.groups()
+                zahl = zahl.lower()
+                dauer = _ZAHLWOERTER[zahl] if zahl in _ZAHLWOERTER else int(zahl)
+                soll = vorgaenge[kennung]["dauer"]
+                solleinheit = "zeiteinheit" if soll == 1 else "zeiteinheiten"
+                if dauer != soll or einheit.lower() != solleinheit:
+                    raise ValueError(f"Falsche Dauer für Vorgang {kennung}. Erwartet: {soll}.")
+        if offene_kennung is not None:
+            raise ValueError(f"Vorgang {offene_kennung} hat keine eindeutig zugeordnete Dauer.")
 
 
 def aufgabenstellung_mit_ki_generieren(netzplan, modell=GEMINI_MODELL):
@@ -282,41 +327,67 @@ def aufgabenstellung_mit_ki_generieren(netzplan, modell=GEMINI_MODELL):
         "additionalProperties": False,
     }
     system_prompt = (
-        "Verfasse eine deutsche Textaufgabe zur Netzplantechnik. Die gelieferten Vorgänge, "
-        "Dauern und direkten Kanten sind verbindlich. Entwirf ein gemeinsames, realistisches "
-        "Projekt und gib jedem Vorgang eine kurze, eindeutige und konkrete Bezeichnung "
-        "aus ungefähr zwei bis fünf Wörtern, etwa 'Vermessung des Grundstücks' statt eines "
-        "Infinitivs, der sich schwer in einen Satz einfügt. Wähle sinnvolle Tätigkeiten für den jeweiligen "
-        "Projektabschnitt. Vorgänge ohne Vorgänger sind vorbereitende Tätigkeiten, Vorgänge "
-        "ohne Nachfolger sinnvolle Abschlüsse. Schreibe einen natürlichen Fließtext mit kurzer "
-        "Einleitung und bei Bedarf mehreren Absätzen. Verbinde die Tätigkeiten sprachlich, "
-        "verwende keine Überschriften, Aufzählungen, Tabellen oder expliziten Vorgängerlisten.\n\n"
-        "Beschreibe für jeden Vorgang vollständig und eindeutig genau seine direkten "
-        "Abhängigkeiten. Jede gelieferte Kante muss im Text ausdrücklich erkennbar sein, "
-        "auch wenn zwischen denselben Vorgängen zusätzlich ein indirekter Weg existiert. "
-        "Benenne bei Zusammenführungen alle direkten Vorgänger gemeinsam in der Bedingung für "
-        "den Nachfolger. Zum Beispiel beginnt die Freigabe erst, wenn sowohl die Abnahme als auch "
-        "die Dokumentation abgeschlossen sind. Verteile diese Bedingung nicht auf Aussagen über "
-        "verschiedene Startzeitpunkte desselben Vorgangs. "
-        "Mehrere Startvorgänge können unabhängig voneinander beginnen, mehrere Endvorgänge "
-        "schließen ihre jeweiligen Arbeitszweige ab. Leite weder aus gleicher Ebene noch aus "
-        "der Reihenfolge im Text weitere Kanten ab. Für unabhängige Vorgänge verwende etwa "
-        "'unabhängig voneinander' und vermeide Wörter wie 'gleichzeitig' oder 'zeitgleich'. "
-        "Erfinde keine zusätzlichen Tätigkeiten, Fristen, Zeitabstände "
-        "oder Dauern. Die Ebene dient nur zur Orientierung und gehört nicht in den Text.\n\n"
-        "Führe jeden Vorgang genau einmal mit der unveränderten Bezeichnung aus dem JSON-Feld "
-        "ein, unmittelbar gefolgt von '(B, 3 Zeiteinheiten)' beziehungsweise '(B, 1 Zeiteinheit)' "
-        "mit der jeweils tatsächlichen Kennung und Dauer. Verwende diese Klammern exakt so. "
-        "Vermeide unklare Rückverweise wie 'nach der Vorbereitung', wenn mehrere Tätigkeiten "
-        "gemeint sein könnten. Verweise später über den eindeutigen Namen "
-        "oder eine verständliche Umschreibung und wiederhole keine Dauer. Benutze sonst keine "
-        "Ziffern oder weiteren Zeitangaben. Liefere nur die Projektbeschreibung ohne Arbeitsauftrag, "
-        "Musterlösung, Zeitwerte, Gesamtpuffer oder kritischen Pfad. Gib ausschließlich die "
-        "beiden JSON-Felder bezeichnungen und aufgabenstellung zurück."
+        "Schreibe eine natürlich klingende deutsche Projektbeschreibung für eine Netzplanaufgabe. "
+        "Erkläre kurz, worum es im Projekt geht, und gruppiere zusammengehörige Arbeiten in "
+        "thematischen Absätzen. Trenne diese im JSON-Textfeld mit doppelten Zeilenumbrüchen. "
+        "Schreibe bei einem großen Netzplan vier bis sechs Absätze mit unterschiedlichen Satzanfängen "
+        "und Übergängen. Erzähle nach Arbeitsbereichen "
+        "oder Teilergebnissen. Vermeide eine Folge gleich gebauter Sätze, Überschriften, Stichpunkte, "
+        "Tabellen und explizite Vorgängerlisten.\n\n"
+        "Die tatsächlichen Netzplandaten aus der Anfrage sind verbindlich. Beschreibe jede direkte "
+        "Abhängigkeit einmal eindeutig, auch wenn zwischen denselben Vorgängen zusätzlich ein "
+        "indirekter Weg existiert. Verknüpfe Verzweigungen und Zusammenführungen mit dem Projekt. "
+        "Benenne bei Zusammenführungen alle direkten Vorgänger als gemeinsame Voraussetzung. "
+        "Ersetze einen direkten Vorgänger nie durch einen früheren Vorgang desselben Arbeitszweigs. "
+        "Wenn mehrere Vorgänge im vorigen Satz stehen, benenne den gemeinten Vorgänger konkret. "
+        "Verteile mehrere unabhängige Startvorgänge auf verschiedene Absätze. Führe im ersten Absatz "
+        "einen Arbeitsbereich ein und stelle davon unabhängige Starttätigkeiten erst in späteren "
+        "Absätzen zusammen mit ihrem jeweiligen Arbeitsbereich vor. Ordne sie weiterhin eindeutig "
+        "dem Projektbeginn zu. 'Unabhängig von den technischen Vorbereitungen kann der Einkauf "
+        "schon mit … beginnen' ist eine mögliche Formulierung. Die Reihenfolge im Text erzeugt "
+        "keine Abhängigkeit. Stelle mögliche Überschneidungen als Möglichkeit dar. Formuliere "
+        "ausdrücklich, dass Vorgänge ohne Vorgänger schon ab Projektbeginn möglich sind. "
+        "Erfinde keine Tätigkeiten, Fristen, Zeitabstände oder Kanten.\n\n"
+        "Verwende im JSON-Feld bezeichnungen kurze, eindeutige Nominalgruppen wie "
+        "'Beschaffung des Materials' oder 'Prüfung der Leitungen'. Schreibe den Projekttext "
+        "in grammatikalisch korrektem Deutsch mit passenden Artikeln, Fällen und Umlauten. "
+        "Du kannst die Tätigkeit etwa als 'Das Team beschafft anschließend das Material' "
+        "oder als 'Die Beschaffung des Materials setzt voraus, dass …' formulieren. "
+        "Die Tätigkeit muss wiedererkennbar bleiben. "
+        "Setze die Kennung bei der ersten Erwähnung einmal in Klammern, etwa (B). In dieser Klammer "
+        "steht nur die Kennung. Nenne die Dauer einmal in Zeiteinheiten und integriere sie sprachlich "
+        "in den Satz, etwa 'wofür das Team drei Zeiteinheiten benötigt' oder 'für die Arbeit sind "
+        "3 Zeiteinheiten vorgesehen'. Bei mehreren Vorgängen im selben Satz folgt die jeweilige "
+        "Dauer in der Reihenfolge der Kennungen. Zu einem einzelnen Vorgang darf die Dauer auch im "
+        "unmittelbaren Folgesatz stehen, wenn dort kein weiterer Vorgang eingeführt wird. Verwende "
+        "Ziffern oder Zahlwörter. Formulierungen wie 'beginnt nach drei Zeiteinheiten' sind unzulässig, "
+        "denn die Dauer ist keine Wartezeit. Gib im Feld "
+        "aufgabenstellung nur die Projektbeschreibung ohne Arbeitsauftrag und ohne Lösungswerte zurück.\n\n"
+        "Stilbeispiel, keine Eingabedaten: A Erfassung der Projektanforderungen, 2, kein Vorgänger; "
+        "B Entwurf der Benutzeroberfläche, 3, nach A; C Konzeption der Datenbank, 4, nach A; "
+        "D Implementierung der Benutzeroberfläche, 2, nach B; E Umsetzung der Datenbank, 3, nach C; "
+        "F Abschließende Systemintegration, 1, nach D und E.\n\n"
+        "Ein Unternehmen plant die Entwicklung einer neuen internen Softwarelösung. Zu Beginn müssen "
+        "die Projektanforderungen erfasst werden (A), wofür zwei Zeiteinheiten vorgesehen sind.\n\n"
+        "Sobald die Anforderungen vollständig vorliegen, können zwei Arbeitsbereiche unabhängig "
+        "voneinander starten. Während ein Team die Benutzeroberfläche entwirft (B) und dafür drei "
+        "Zeiteinheiten benötigt, beschäftigt sich ein anderes Team mit der Konzeption der Datenbank "
+        "(C), die vier Zeiteinheiten in Anspruch nimmt.\n\n"
+        "Auf Grundlage des fertigen Oberflächenentwurfs erfolgt die Implementierung der "
+        "Benutzeroberfläche (D) innerhalb von zwei Zeiteinheiten. Die Umsetzung der Datenbank (E) "
+        "setzt den Abschluss ihrer Konzeption voraus und benötigt drei Zeiteinheiten.\n\n"
+        "Erst wenn sowohl die Benutzeroberfläche als auch die Datenbank vollständig implementiert "
+        "sind, kann die abschließende Systemintegration (F) beginnen. Für diese ist eine weitere "
+        "Zeiteinheit eingeplant.\n\n"
+        "Übernimm aus dem Beispiel weder das Projekt noch seine Vorgänge, Kennungen, Dauern, "
+        "Abhängigkeiten oder Satzmuster. Entwirf anhand der separat übergebenen Netzplandaten eine "
+        "neue Aufgabe mit eigener Formulierung und eigener Absatzstruktur."
     )
+    vorgangsdaten = _netzplan_fuer_ki_aufbereiten(netzplan)
+    startvorgaenge = [vorgang["id"] for vorgang in vorgangsdaten if not vorgang["direkte_vorgaenger"]]
     user_prompt = (
         "Formuliere die Projektbeschreibung aus diesen Netzplandaten:\n"
-        + json.dumps(_netzplan_fuer_ki_aufbereiten(netzplan), ensure_ascii=False)
+        + json.dumps(vorgangsdaten, ensure_ascii=False)
     )
 
     # Nur eine formal ungültige Antwort erneut anfragen. Transportfehler werden direkt gemeldet.
@@ -334,7 +405,9 @@ def aufgabenstellung_mit_ki_generieren(netzplan, modell=GEMINI_MODELL):
             if not isinstance(daten, dict) or set(daten) != {"bezeichnungen", "aufgabenstellung"}:
                 raise ValueError("Die KI-Antwort muss Bezeichnungen und Aufgabentext enthalten.")
             bezeichnungen = _bezeichnungen_validieren(daten["bezeichnungen"], list(vorgaenge))
-            text = _fliesstext_validieren(daten["aufgabenstellung"], vorgaenge, bezeichnungen)
+            text = _fliesstext_validieren(
+                daten["aufgabenstellung"], vorgaenge, bezeichnungen, startvorgaenge
+            )
             return {"bezeichnungen": bezeichnungen, "aufgabenstellung": text}
         except ValueError as fehler:
             if versuch == 1:

@@ -97,7 +97,7 @@ class APIAntwortTests(unittest.TestCase):
     @patch("api.bezeichnungen_mit_ki_generieren")
     @patch("api.aufgabenstellung_mit_ki_generieren")
     @patch("api.netzplan_generieren")
-    def test_grafischer_typ_nutzt_immer_ki_fliesstext(
+    def test_grafischer_typ_mit_fliesstext_nutzt_ki_bezeichnungen(
         self, generator, fliesstext_ki, namen_ki, strukturierter_text
     ):
         generator.return_value = self.plan
@@ -110,6 +110,7 @@ class APIAntwortTests(unittest.TestCase):
             with self.subTest(ki_option=ki_option):
                 item = api.aladin_item_antwort_erstellen({
                     "aufgabentyp": "graphisch", "ki_bezeichnungen": ki_option,
+                    "ki_aufgabenstellung": True,
                 })
                 netzplan = item["stimuli"]["netzplan"]
                 self.assertEqual({key: netzplan[key] for key in ursprung}, ursprung)
@@ -124,6 +125,26 @@ class APIAntwortTests(unittest.TestCase):
         self.assertEqual(fliesstext_ki.call_count, 2)
         namen_ki.assert_not_called()
         strukturierter_text.assert_not_called()
+
+    @patch("api.aufgabenstellung_mit_ki_generieren")
+    @patch("api.bezeichnungen_mit_ki_generieren", return_value={"A": "Vorbereitung"})
+    @patch("api.netzplan_generieren")
+    def test_grafischer_typ_mit_strukturiertem_text(self, generator, namen, fliesstext):
+        generator.return_value = self.plan
+        for option in ({}, {"ki_aufgabenstellung": False, "ki_bezeichnungen": True}):
+            with self.subTest(option=option):
+                item = api.aladin_item_antwort_erstellen({"aufgabentyp": "graphisch", **option})
+                netzplan = item["stimuli"]["netzplan"]
+                self.assertIn("- Vorgang", netzplan["aufgabenstellung"])
+                self.assertIn("Markieren Sie die kritischen Verbindungen", netzplan["aufgabenstellung"])
+                self.assertEqual(netzplan["bezeichnungen"], {"A": "Vorbereitung"} if option else {})
+        namen.assert_called_once_with(self.plan)
+        fliesstext.assert_not_called()
+
+    def test_ki_aufgabenstellung_nur_fuer_typ_2_und_als_boolean(self):
+        for option in ({"ki_aufgabenstellung": True}, {"ki_aufgabenstellung": "true"}):
+            with self.subTest(option=option), self.assertRaises(ValueError):
+                api.aladin_item_antwort_erstellen(option)
 
     def test_aladin_item_rejects_unknown_params(self):
         with self.assertRaisesRegex(ValueError, "Unbekannte Parameter"):
@@ -260,7 +281,7 @@ class APIAntwortTests(unittest.TestCase):
                 "Gemini konnte keine gültige Fließtext-Aufgabenstellung erstellen."
             )):
                 with self.assertRaises(HTTPError) as kontext:
-                    post("/api/v1/aladin/items", {"params": {"aufgabentyp": "graphisch"}})
+                    post("/api/v1/aladin/items", {"params": {"aufgabentyp": "graphisch", "ki_aufgabenstellung": True}})
                 with kontext.exception as antwort:
                     self.assertEqual(antwort.code, 502)
                     self.assertIn("Gemini", json.load(antwort)["fehler"])
@@ -273,10 +294,12 @@ class APIAntwortTests(unittest.TestCase):
                 saetze = []
                 for v in vorgaenge:
                     einheit = "Zeiteinheit" if v["dauer"] == 1 else "Zeiteinheiten"
-                    saetze.append(f'Geplant ist die {namen[v["id"]]} ({v["id"]}, {v["dauer"]} {einheit}).')
+                    saetze.append(
+                        f'Für die {namen[v["id"]]} ({v["id"]}) sind {v["dauer"]} {einheit} eingeplant.'
+                    )
                 return SimpleNamespace(text=json.dumps({
                     "bezeichnungen": namen,
-                    "aufgabenstellung": " ".join(saetze),
+                    "aufgabenstellung": "\n\n".join(saetze),
                 }))
 
             for name, profil in profile.items():
@@ -294,7 +317,8 @@ class APIAntwortTests(unittest.TestCase):
                             side_effect=gemini_antwort,
                         ) as fliesstext_ki:
                             item = post("/api/v1/aladin/items", {
-                                "params": {"schwierigkeitsgrad": name, "aufgabentyp": typ},
+                                "params": {"schwierigkeitsgrad": name, "aufgabentyp": typ,
+                                           "ki_aufgabenstellung": typ == "graphisch"},
                             })
                         self.assertEqual(fliesstext_ki.call_count, int(typ == "graphisch"))
                         netzplan = item["stimuli"]["netzplan"]
@@ -303,6 +327,7 @@ class APIAntwortTests(unittest.TestCase):
                         if typ == "graphisch":
                             self.assertEqual(set(netzplan["bezeichnungen"]), set(netzplan["vorgaenge"]))
                             self.assertEqual(netzplan["aufgabenstellung"].count("\n\nAufgabe:\n"), 1)
+                            self.assertIn("\n\nFür die", netzplan["aufgabenstellung"])
                         tabelle = item["stimuli"]["answerTable"]
                         self.assertEqual(len(tabelle["rows"]), profil["vorgangszahl"][1])
                         self.assertEqual(

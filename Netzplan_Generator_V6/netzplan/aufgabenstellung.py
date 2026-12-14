@@ -27,7 +27,7 @@ def _vorgaenge_auflisten(namen, vorgaenge, bezeichnungen):
     return ", ".join(beschreibungen[:-1]) + " und " + beschreibungen[-1]
 
 
-def aufgabenstellung_generieren(netzplan, bezeichnungen=None):
+def aufgabenstellung_generieren(netzplan, bezeichnungen=None, *, aufgabentyp="zeitwerte"):
     """Erzeugt eine schriftliche Aufgabenstellung aus Vorgängen und Kanten.
 
     Die KI-Bezeichnungen sind optional. Ohne sie werden wie bisher die IDs
@@ -71,6 +71,9 @@ def aufgabenstellung_generieren(netzplan, bezeichnungen=None):
                 f"- Vorgang {vorgangstext} kann erst nach Abschluss von "
                 f"{vorgaenger_text} beginnen."
             )
+
+    if aufgabentyp == "graphisch":
+        return grafischen_arbeitsauftrag_anfuegen("\n".join(zeilen))
 
     zeilen.extend([
         "",

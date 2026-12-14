@@ -1,6 +1,6 @@
 # Gemini Developer API – Einrichtung
 
-Typ 1 kann optional Vorgangsbezeichnungen über die Gemini Developer API anfordern. Bei Typ 2 formuliert Gemini das Projektszenario und die Vorgangsbezeichnungen. Dafür ist der Schlüssel erforderlich, auch wenn der API-Parameter `ki_bezeichnungen` auf `false` steht. Für die API-Kommunikation wird das offizielle Python-Paket `google-genai` eingesetzt. Der API-Schlüssel wird ausschließlich über die Umgebungsvariable `GEMINI_API_KEY` bereitgestellt.
+Beide Aufgabentypen können optional Vorgangsbezeichnungen über die Gemini Developer API anfordern. Bei Typ 2 formuliert Gemini mit `ki_aufgabenstellung: true` zusätzlich das Projektszenario und liefert dabei auch die Bezeichnungen. Für jeden aktivierten KI-Modus ist ein Schlüssel erforderlich. Für die API-Kommunikation wird das offizielle Python-Paket `google-genai` eingesetzt. Der API-Schlüssel wird ausschließlich über die Umgebungsvariable `GEMINI_API_KEY` bereitgestellt.
 
 ## 1. API-Schlüssel erstellen
 
@@ -101,7 +101,7 @@ Die SVG kann unter `http://localhost:8000/api/v1/netzplan.svg` im Browser geöff
 
 ### Typ 2 lokal prüfen
 
-Starte `python main.py --aufgabentyp graphisch` und wähle eine Schwierigkeit. Für den laufenden Docker-Container kann ein POST auf `/api/v1/netzplaene` mit `"aufgabentyp": "graphisch"` denselben Text erzeugen. Der Dienst liefert HTTP `502`, wenn Gemini wegen eines fehlenden Schlüssels, eines Transportfehlers oder wiederholt ungültiger Antworten keinen Text bereitstellen kann.
+Starte `python main.py --aufgabentyp graphisch` und wähle eine Schwierigkeit. Für den laufenden Docker-Container kann ein POST auf `/api/v1/netzplaene` mit `"aufgabentyp": "graphisch"` und `"ki_aufgabenstellung": true` denselben Text erzeugen. Der Dienst liefert HTTP `502`, wenn Gemini wegen eines fehlenden Schlüssels, eines Transportfehlers oder wiederholt ungültiger Antworten keinen Text bereitstellen kann.
 
 ## 6. Tests
 

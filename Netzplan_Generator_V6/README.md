@@ -10,7 +10,7 @@ V6 ist ein Entwicklungsprototyp zur zufälligen Erzeugung gerichteter, kreislauf
 - Validierung der erzeugten Netzstruktur
 - SVG-Ausgabe mit Graphviz
 - Strukturierte Aufgabenstellung mit Vorgangsdauern und direkten Abhängigkeiten
-- Optionale KI-Vorgangsbezeichnungen bei Typ 1, verpflichtender KI-Fließtext mit Vorgangsbezeichnungen bei Typ 2
+- Optionale KI-Vorgangsbezeichnungen für beide Aufgabentypen sowie optionaler KI-Fließtext bei Typ 2
 - Berechnung von FAZ, FEZ, SAZ, SEZ und Gesamtpuffer
 - Einzelvergleich von Zeitwerten und Musterlösung sowie Teilpunkte für Folgefehler bei Typ 1 in Carpet
 - Lokaler Konsolentest und einfache REST-Schnittstelle
@@ -44,7 +44,7 @@ Für den lokalen Betrieb werden benötigt:
 
 - Python 3.10 oder neuer
 - Graphviz als Systemprogramm; der Befehl `dot` muss im `PATH` verfügbar sein
-- Für Typ 2 und die optionalen KI-Namen bei Typ 1: ein Gemini-API-Schlüssel und das Python-Paket `google-genai`
+- Für KI-Namen oder KI-Fließtext: ein Gemini-API-Schlüssel und das Python-Paket `google-genai`
 
 Die Python-Abhängigkeiten werden im Projektordner installiert:
 
@@ -54,7 +54,7 @@ python -m pip install -r requirements.txt
 
 ## Gemini API
 
-Bei Typ 1 ist die KI-Namensgebung optional. Bei Typ 2 sind Gemini und ein gültiger Schlüssel für die Projektbeschreibung erforderlich. Der API-Schlüssel wird über die Umgebungsvariable `GEMINI_API_KEY` bereitgestellt. Eine detaillierte Einrichtung, Hinweise zum kostenlosen Tarif und Datenschutz sowie Fehlerbehebung sind in [`docs/KI_SETUP.md`](docs/KI_SETUP.md) beschrieben.
+Bei beiden Aufgabentypen ist die KI-Namensgebung optional. Typ 2 kann zusätzlich mit einer KI-Projektbeschreibung erzeugt werden. Der Schlüssel ist für die aktivierten KI-Funktionen erforderlich. Der API-Schlüssel wird über die Umgebungsvariable `GEMINI_API_KEY` bereitgestellt. Eine detaillierte Einrichtung, Hinweise zum kostenlosen Tarif und Datenschutz sowie Fehlerbehebung sind in [`docs/KI_SETUP.md`](docs/KI_SETUP.md) beschrieben.
 
 PowerShell, nur für das aktuelle Terminal:
 
@@ -103,7 +103,7 @@ Alle Tests werden aus dem Verzeichnis `Netzplan_Generator_V6` gestartet:
 python -m unittest discover -s tests -v
 ```
 
-Die Tests für Datenaufbereitung, Antwortvalidierung, Musterlösung, Vergleich und API-Antwortaufbau benötigen keinen gültigen Gemini-API-Schlüssel. Ein echter API-Aufruf wird separat über `python main.py` oder die REST-Schnittstelle mit `ki_bezeichnungen: true` für Typ 1 beziehungsweise `aufgabentyp: "graphisch"` für Typ 2 geprüft.
+Die Tests für Datenaufbereitung, Antwortvalidierung, Musterlösung, Vergleich und API-Antwortaufbau benötigen keinen gültigen Gemini-API-Schlüssel. Ein echter API-Aufruf wird separat über `python main.py` oder die REST-Schnittstelle mit `ki_bezeichnungen: true` beziehungsweise `aufgabentyp: "graphisch"` und `ki_aufgabenstellung: true` geprüft.
 
 ## REST-Schnittstelle
 
@@ -144,17 +144,17 @@ Der allgemeine Entwicklungsendpunkt `/api/v1/netzplaene` enthält weiterhin die 
 
 ### Auswahl der Aufgabenstellung
 
-`zeitwerte` verwendet die bisherige strukturierte Aufgabenstellung. `ki_bezeichnungen` entscheidet hier, ob Gemini zusätzlich die Tätigkeitstitel liefert. `graphisch` benötigt Gemini für den Fließtext und die Tätigkeitstitel. Bei diesem Typ bleibt `ki_bezeichnungen` für bestehende Aufrufer im Vertrag und beeinflusst den KI-Aufruf nicht. Beide Typen liefern weiterhin `aufgabenstellung` und `bezeichnungen`. Python ergänzt bei `graphisch` den festen Arbeitsauftrag unter dem Projekttext.
+Beide Aufgabentypen verwenden standardmäßig strukturierten Text. `ki_bezeichnungen: true` ergänzt KI-Tätigkeitstitel. Bei `graphisch` wählt `ki_aufgabenstellung: true` den KI-Fließtext und verwendet automatisch die im selben Aufruf erzeugten KI-Bezeichnungen. Beide Schalter sind standardmäßig aus. Beide Typen liefern weiterhin `aufgabenstellung` und `bezeichnungen`. Python ergänzt bei `graphisch` den festen Arbeitsauftrag.
 
-Gemini erhält Vorgänge, Dauern, Ebenen und direkte Kanten. Die Antwort muss zu jedem Vorgang genau eine gültige Bezeichnung sowie die passende Namens-, Kennungs- und Dauerangabe im Text liefern, zum Beispiel `Entwurf der Oberfläche (B, 3 Zeiteinheiten)`. Der Generator prüft das Format und offensichtliche Widersprüche. Freie Abhängigkeitssätze können trotz dieser Prüfungen eine Kante mehrdeutig beschreiben oder auslassen. Eine formal ungültige Antwort wird maximal einmal erneut angefordert. Fehlende Konfiguration, Transportfehler und eine erneut ungültige Antwort führen zu HTTP `502` mit einer Fehlermeldung. Bei Typ 2 wird kein Ersatztext ausgegeben.
+Gemini erhält Vorgänge, Dauern, Ebenen und direkte Kanten. Die Antwort liefert je Vorgang einen separaten Namen und nennt im Fließtext bei der ersten Erwähnung nur die Kennung in Klammern, zum Beispiel `Für den Entwurf der Oberfläche (B) sind drei Zeiteinheiten vorgesehen.` Der Generator prüft die Dauern pro Satz in Erwähnungsreihenfolge und erlaubt bei einem einzelnen Vorgang einen eindeutigen Folgesatz im selben Absatz. Die Namen können im Text grammatikalisch angepasst sein. Mehrere unabhängige Startvorgänge werden über verschiedene Absätze verteilt. Texte für schwere Netzpläne haben mindestens drei Absätze. Die Zuordnung ist eine sprachliche Heuristik und kann mehrdeutige freie Formulierungen nicht sicher auflösen. Freie Abhängigkeitssätze können trotz dieser Prüfungen eine Kante mehrdeutig beschreiben oder auslassen. Eine formal ungültige Antwort wird maximal einmal erneut angefordert. Fehlende Konfiguration, Transportfehler und eine erneut ungültige Antwort führen zu HTTP `502` mit einer Fehlermeldung. Bei Typ 2 wird kein Ersatztext ausgegeben.
 
 ### ALADIN und Carpet
 
 Für die spätere Auswahl in Carpet sind `Mittel` und `Schwer` im ALADIN-Workflow `netzplan-item` sowohl in `paramSchema.properties.schwierigkeitsgrad.enum` als auch in der Enum-Liste des Formularfelds zu ergänzen. Bei bestehenden Installationen ist auch der gespeicherte Registry-Eintrag zu aktualisieren. Der Seed wird beim Start nur für fehlende Workflows geladen. Anschließend sollten beide Aufgabentypen mit größeren Tabellen und Graphen in Carpet geprüft werden.
 
-Für die Umstellung des bestehenden Workflows auf den Fließtext sollte dessen `compatibilityVersion` im ALADIN-Seed und in der Registry erhöht werden, damit frühere grafische Aufgaben mit Stichpunkten nicht als neue Generierungen wiederverwendet werden. Carpet sollte bei Typ 2 die optionale KI-Auswahl ausblenden oder als verpflichtend kennzeichnen und eine fehlgeschlagene KI-Generierung verständlich anzeigen. Die bestehende LOOM-Textanzeige ist für erhaltene Zeilenumbrüche und automatische Höhe konfiguriert. Der Darstellungstest mit längeren Absätzen steht aus.
+Der ALADIN-Workflow `netzplan-item` verwendet für die neue Auswahl Kompatibilitätsversion 4. In Carpet steht bei Typ 1 der Schalter für KI-Bezeichnungen zur Verfügung. Typ 2 bietet zusätzlich den Fließtext-Schalter. Solange dieser eingeschaltet ist, bleiben die KI-Bezeichnungen aktiv. Die bestehende LOOM-Textanzeige erhält Zeilenumbrüche und passt die Höhe an.
 
-`POST /api/v1/aladin/items` erwartet `schwierigkeitsgrad`, `ki_bezeichnungen` und `aufgabentyp` in einem `params`-Objekt. `aufgabentyp` ist `zeitwerte` (Typ 1, Standard) oder `graphisch` (Typ 2). Die Antwort liefert `stimuli.netzplan` mit Aufgabenstellung, Vorgängen, Kanten und einer Graphviz-DOT-Beschreibung, `stimuli.answerTable` für die Zeitwerteingabe und `solutions.referenceSolution` mit der berechneten Musterlösung.
+`POST /api/v1/aladin/items` akzeptiert `schwierigkeitsgrad`, `ki_bezeichnungen`, `aufgabentyp` und `ki_aufgabenstellung` in einem `params`-Objekt. `aufgabentyp` ist `zeitwerte` (Typ 1, Standard) oder `graphisch` (Typ 2). Die Antwort liefert `stimuli.netzplan` mit Aufgabenstellung, Vorgängen, Kanten und einer Graphviz-DOT-Beschreibung, `stimuli.answerTable` für die Zeitwerteingabe und `solutions.referenceSolution` mit der berechneten Musterlösung.
 
 Die Antworttabelle enthält 8, 12 oder 16 Zeilen entsprechend der Profilobergrenze. Nicht belegte Zeilen kommen wie bisher als leere Reservezeilen mit eindeutiger `rowKey`. Unbenutzte Zeilen werden bei der Zeitwertbewertung übersprungen. Eingaben darin werden als zusätzliche Zeilen erkannt.
 
@@ -164,12 +164,12 @@ In Carpet zeigt Typ 1 den vorgegebenen Netzplan. Die Lernenden tragen ihre Zeitw
 
 ### Bewertung in Carpet
 
-**Für beide Typen** gilt: Jeder exakt passende Zeitwert bringt einen Punkt (`1/1`). Beim Typ 1 kann ein falsch eingetragener Wert einen halben Punkt als Folgefehler erhalten. Beim Typ 2 bleibt es beim direkten Sollvergleich. Eine Sollkante gilt als kritisch, wenn beide Vorgänge Gesamtpuffer null haben und der FEZ des Vorgängers dem FAZ des Nachfolgers entspricht.
+**Für beide Typen** gilt: Jeder exakt passende Zeitwert bringt einen Punkt (`1/1`). Beim Typ 1 kann ein falsch eingetragener Wert einen halben Punkt als Folgefehler erhalten. Beim Typ 2 bleibt es beim direkten Sollvergleich. Eine Sollkante gilt als kritisch, wenn beide Vorgänge Gesamtpuffer null haben und der FEZ des Vorgängers dem FAZ des Nachfolgers entspricht. Nur eine korrekt markierte kritische Sollkante bringt einen Pfadpunkt. Eine unmarkierte nicht kritische Kante zählt nicht in die Wertung. Eine falsche oder fehlende Markierung kostet 0,5 Punkte.
 
 **Typ 1 · Zeitwerte und kritischen Pfad angeben (`zeitwerte`)**
 
-- Geprüft werden fünf Zeitwerte pro Sollvorgang und die Markierung jeder Sollkante. Eine kritische Sollkante muss genau einmal in der Liste stehen. Eine nicht kritische Sollkante darf nicht in der Liste stehen. Pro korrekter Zuordnung gibt es `1/1`, sonst `0/1`.
-- Ganz leere Verbindungszeilen werden ignoriert. Teilweise ausgefüllte Zeilen und gerichtete Paare, die im Sollnetz fehlen, erscheinen als zusätzliche Prüfungen mit `0/1`. Doppelte Einträge für eine Sollkante machen deren Markierung falsch. Die Anzahl gewerteter Prüfungen kann durch zusätzliche ungültige Zeilen steigen.
+- Die Maximalpunktzahl setzt sich aus fünf Zeitwerten je Sollvorgang und einem Pfadpunkt je kritischer Sollkante zusammen. Jeder korrekte Pfadeintrag muss genau einmal vorliegen.
+- Leere Zeilen werden ignoriert. Teilweise ausgefüllte Zeilen und Paare, die im Sollnetz fehlen, gelten als falsche Markierungen. Zusätzliche oder doppelte Zeilen erhöhen die Maximalpunktzahl nicht.
 - Das Ergebnis ist der Anteil erreichter Punkte an allen gewerteten Punkten, auf höchstens zwei Nachkommastellen gerundet.
 
 **Folgefehler bei Typ 1.** Zuerst werden die exakten Treffer festgeschrieben. Danach rechnet V6 für jede falsch eingegebene ganze Zeit (FAZ, FEZ, SAZ oder SEZ) den gesamten Netzplan mit dieser einen Abweichung neu durch. Anschließend prüft ein gemeinsamer Lauf, welche Werte sich aus den jeweils eingegebenen Zwischenwerten ergeben. Leere Zeitfelder werden dabei rechnerisch überbrückt. Jeder Zeitwert wird geprüft, bevor er als Zwischenwert für weitere Berechnungen verwendet wird. So kann er sich seinen Punkt nicht selbst verschaffen. Der Gesamtpuffer wird aus den wirksamen Startzeiten berechnet und kann selbst keinen Folgefehler auslösen.
@@ -184,12 +184,12 @@ Beispiel: Dauert A zwei Einheiten und wird sein FAZ als 1 statt als 0 eingetrage
 | --- | --- |
 | Vorgangskennung, Dauer, FAZ, FEZ, SAZ, SEZ, GP | Je `1/1` bei Übereinstimmung, sonst `0/1`. Bei einem fehlenden Sollvorgang sind seine sieben Punkte nicht erreichbar. |
 | Erwartete gerichtete Verbindung | `1/1`, wenn sie vorhanden ist, sonst `0/1`. |
-| Pfadmarkierung auf einer vorhandenen Sollkante | `1/1` bei richtiger Markierung bzw. richtiger Nichtmarkierung. Eine fälschlich als kritisch markierte Sollkante erhält `0.5/1` mit einem Abzug von `0.5` gegenüber der richtigen Antwort. Eine fehlende notwendige Markierung erhält `0/1`. Fehlt die Sollkante selbst, ist auch ihr Pfadpunkt nicht erreichbar. |
+| Pfadmarkierung auf einer vorhandenen Sollkante | `1/1` für eine korrekt markierte kritische Kante und `−0,5` für eine falsche oder fehlende Markierung. Fehlt die Sollkante selbst, entfällt ihr möglicher Pfadpunkt und es gibt keinen zusätzlichen Markierungsabzug. |
 | Falsche oder zusätzliche Verbindung mit mindestens einem relevanten Vorgang | Ein Abzug von `0.5` Punkten pro Kante. Das gilt auch für eine nicht vorgesehene Rückkante oder eine doppelte Verbindung. Die Kritisch-Markierung derselben falschen Kante führt zu keinem weiteren Abzug. |
 | Zusätzliche Vorgänge und Kanten zwischen zwei nicht relevanten Vorgängen | Werden ignoriert, einschließlich ihrer Kritisch-Markierungen. |
 | KI-Bezeichnung, Start- und Endmarkierung, Position im Editor | Ohne Punkte. |
 
-Die **Maximalpunktzahl bei Typ 2** ergibt sich allein aus der Musterlösung: `7 × Anzahl Sollvorgänge + 2 × Anzahl Sollkanten`. Von den erreichten Punkten werden die Abzüge für falsche Verbindungen abgezogen. Das Ergebnis fällt höchstens auf null; der Prozentwert wird gerundet. Bei 16 möglichen Punkten führt eine ansonsten vollständig korrekte Lösung mit einer zusätzlichen falschen Kante und einer falsch gesetzten Kritisch-Markierung auf einer anderen, gültigen Kante zu **15 von 16 Punkten (94 %)**.
+Die **Maximalpunktzahl bei Typ 2** ergibt sich aus der Musterlösung als `7 × Sollvorgänge + Sollkanten + kritische Sollkanten`. Abzüge für falsche Verbindungen oder fehlerhafte Markierungen werden von den erreichten Punkten abgezogen. Das Ergebnis fällt höchstens auf null. Der Prozentwert wird auf ganze Prozent gerundet.
 
 Die API verwendet derzeit den Python-Standardserver `HTTPServer`, verarbeitet Anfragen nacheinander und besitzt keine Authentifizierung. Sie ist daher als Entwicklungs- und Integrationsprototyp vorgesehen, nicht als produktiver öffentlicher Dienst.
 

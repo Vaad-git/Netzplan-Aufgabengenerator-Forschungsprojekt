@@ -89,11 +89,11 @@ class KIFliesstextTests(unittest.TestCase):
             "C": "Wege pflastern",
         }
         self.text = (
-            "Ein Gemeinschaftsgarten entsteht. Das Team beginnt mit der Tätigkeit "
-            "Gartenfläche vermessen (A, 2 Zeiteinheiten).\n\n"
-            "Sobald die Vermessung abgeschlossen ist, kann eine Gruppe Beete anlegen "
-            "(B, 1 Zeiteinheit), während eine andere unabhängig davon mit der Tätigkeit "
-            "Wege pflastern (C, 3 Zeiteinheiten) beginnen kann."
+            "Für einen Gemeinschaftsgarten vermisst das Team zunächst die Gartenfläche (A). "
+            "Dafür sind zwei Zeiteinheiten vorgesehen.\n\n"
+            "Sobald die Vermessung abgeschlossen ist, kann eine Gruppe in einer Zeiteinheit "
+            "die Beete anlegen (B), während eine andere die Wege pflastert (C) "
+            "und dafür 3 Zeiteinheiten braucht."
         )
         self.antwort = {"bezeichnungen": self.bezeichnungen.copy(), "aufgabenstellung": self.text}
 
@@ -128,19 +128,33 @@ class KIFliesstextTests(unittest.TestCase):
         self.assertFalse(schema["properties"]["bezeichnungen"]["additionalProperties"])
         self.assertIn('"direkte_vorgaenger": ["A"]', generate_content.call_args.kwargs["contents"])
         self.assertNotIn("musterloesung", generate_content.call_args.kwargs["contents"])
+        self.assertIn("Stilbeispiel, keine Eingabedaten", konfiguration["system_instruction"])
+        self.assertNotIn("Projektanforderungen erfassen", generate_content.call_args.kwargs["contents"])
 
     def test_unzulaessige_fliesstexte(self):
         faelle = {
             "leer": "",
-            "Vorgang fehlt": self.text.replace(" (C, 3 Zeiteinheiten)", ""),
-            "Kennung unbekannt": self.text.replace("(C,", "(Z,"),
+            "Vorgang fehlt": self.text.replace(" (C)", ""),
+            "Kennung unbekannt": self.text.replace("(C)", "(Z)"),
             "Kennung in Verweis unbekannt": self.text + " Danach kommt [ZZ].",
-            "Dauer falsch": self.text.replace("B, 1 Zeiteinheit", "B, 2 Zeiteinheiten"),
-            "Wiederholte falsche Dauer": self.text + " Beete anlegen (B, 2 Zeiteinheiten).",
+            "Altes Klammerformat": self.text.replace("(A)", "(A, 2 Zeiteinheiten)"),
+            "Falsche Zahl": self.text.replace("3 Zeiteinheiten", "4 Zeiteinheiten"),
+            "Falsches Zahlwort": self.text.replace("zwei Zeiteinheiten", "vierzehn Zeiteinheiten"),
+            "Dauer fehlt": self.text.replace("Dafür sind zwei Zeiteinheiten vorgesehen.", ""),
+            "Dauer verwechselt": self.text.replace(
+                "in einer Zeiteinheit", "in drei Zeiteinheiten"
+            ).replace("3 Zeiteinheiten", "eine Zeiteinheit"),
+            "Dauer über Absatz hinweg": self.text.replace(
+                "(A). Dafür", "(A).\n\nDafür"
+            ),
+            "Dauer bei Wiederholung": self.text + " Die Beete (B) brauchen eine Zeiteinheit.",
+            "Dauer als Wartezeit": self.text.replace("in einer Zeiteinheit", "nach einer Zeiteinheit"),
+            "Dauer fälschlich für mehrere Vorgänge": self.text.replace(
+                "in einer Zeiteinheit", "in jeweils einer Zeiteinheit"
+            ),
             "Selbstabhaengigkeit": self.text + " Wenn Beete anlegen beendet ist, beginnt Beete anlegen.",
             "Dauer widerspricht": self.text + " Das Pflastern dauert 4 Tage.",
             "Dauer widerspricht ohne Ziffer": self.text + " Das Pflastern dauert vier Zeiteinheiten.",
-            "Kennung verwechselt": self.text.replace("Beete anlegen", "Wege pflastern"),
             "Stichpunkte": "- " + self.text,
             "Tabelle": "| Vorgang | Dauer |\n" + self.text,
             "Lösung": self.text + " Der kritische Pfad ist sofort klar.",
@@ -151,13 +165,33 @@ class KIFliesstextTests(unittest.TestCase):
             with self.subTest(fall=fall), self.assertRaises(ValueError):
                 _fliesstext_validieren(text, self.netzplan["vorgaenge"], self.bezeichnungen)
 
-    def test_identische_dauer_wird_bei_erneuter_nennung_entfernt(self):
-        text = self.text + " Der Verein freut sich auf Beete anlegen (B, 1 Zeiteinheit)."
-        erwartet = self.text + " Der Verein freut sich auf Beete anlegen."
+    def test_unabhaengige_startvorgaenge_gehoeren_in_verschiedene_absaetze(self):
+        vorgaenge = self.netzplan["vorgaenge"]
+        startvorgaenge = ["A", "B"]
         self.assertEqual(
-            _fliesstext_validieren(text, self.netzplan["vorgaenge"], self.bezeichnungen),
-            erwartet,
+            _fliesstext_validieren(self.text, vorgaenge, self.bezeichnungen, startvorgaenge),
+            self.text,
         )
+        with self.assertRaisesRegex(ValueError, "späteren Absätzen"):
+            _fliesstext_validieren(
+                self.text.replace("\n\n", " "), vorgaenge, self.bezeichnungen, startvorgaenge
+            )
+
+    def test_bereits_erwaehnte_kennung_ist_ein_verweis(self):
+        text = self.text + " Die Beete (B) sind Teil des Gemeinschaftsgartens."
+        self.assertEqual(_fliesstext_validieren(text, self.netzplan["vorgaenge"], self.bezeichnungen), text)
+
+    def test_dauer_vor_kennungen_und_ausgeschriebene_groessere_zahlen(self):
+        vorgaenge = {
+            "A": {"dauer": 15},
+            "B": {"dauer": 12},
+        }
+        bezeichnungen = {"A": "Fläche vermessen", "B": "Beete anlegen"}
+        text = (
+            "Fünfzehn Zeiteinheiten nimmt die Vermessung der Fläche (A) in Anspruch.\n\n"
+            "Anschließend folgt die Anlage der Beete (B). Dafür sind zwölf Zeiteinheiten eingeplant."
+        )
+        self.assertEqual(_fliesstext_validieren(text, vorgaenge, bezeichnungen), text)
 
     @patch("netzplan.ki_aufgabenstellung._gemini_anfragen")
     def test_formaler_fehler_kann_einmal_korrigiert_werden(self, gemini):
