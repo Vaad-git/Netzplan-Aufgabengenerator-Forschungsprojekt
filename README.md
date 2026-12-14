@@ -7,7 +7,7 @@ Forschungsprojekt zur dynamischen Erzeugung und Bewertung von Netzplanaufgaben f
 | **Typ 1 · Zeitwerte berechnen** | Vorgegebenen Netzplan lesen, FAZ, FEZ, SAZ, SEZ und Gesamtpuffer eintragen und kritische Verbindungen als gerichtete Paare angeben. Exakte Zeitwerte zählen einen Punkt, nachvollziehbare Folgefehler einen halben Punkt. |
 | **Typ 2 · Netzplan selbst erstellen** | Vorgänge, Dauern, Werte und gerichtete Kanten im LOOM-Editor erfassen. ALADIN bewertet die Struktur und den kritischen Pfad. Für Zeitwerte gilt der direkte Sollvergleich. |
 
-Der Generator erzeugt einen gerichteten, kreislauffreien Netzplan samt strukturierter Aufgabenstellung und Musterlösung. KI-Bezeichnungen sind optional. V6 stellt die Daten und den Zeitwertvergleich über HTTP bereit. Die Aufgabenbearbeitung und Gesamtbewertung entstehen im Zusammenspiel mit ALADIN, Carpet und LOOM.
+Der Generator erzeugt einen gerichteten, kreislauffreien Netzplan samt strukturierter Aufgabenstellung und Musterlösung. Die Stufen **Einfach**, **Mittel** und **Schwer** umfassen 6–8, 9–12 bzw. 13–16 Vorgänge. Mit der Stufe steigen auch die Zielzahlen für Verzweigungen und Zusammenführungen. KI-Bezeichnungen sind optional. V6 stellt die Daten und den Zeitwertvergleich über HTTP bereit. Die Aufgabenbearbeitung und Gesamtbewertung entstehen im Zusammenspiel mit ALADIN, Carpet und LOOM.
 
 ## Versionsstände
 
@@ -35,6 +35,6 @@ Die Generator-API ist anschließend unter http://127.0.0.1:8000/health erreichba
 - [Projektkonzept V6](konzept-netzplangenerator-v6.adoc) mit fachlichem Modell, Umsetzung und offenen Punkten
 - [Technische Ablaufübersicht](Netzplan_Generator_V6/docs/Netzplan_Generator_V6_Ablaufuebersicht.adoc)
 - [Optionale KI-Einrichtung](Netzplan_Generator_V6/docs/KI_SETUP.md)
-- [Historische Stände](old/) und [frühere Prototypen](Backup/)
+- [Historische Stände und frühere Prototypen](old/)
 
 Die lokale Datei .env und erzeugte SVG-Dateien sind vom Git-Stand ausgeschlossen.

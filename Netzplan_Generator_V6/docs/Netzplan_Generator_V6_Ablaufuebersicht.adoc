@@ -63,28 +63,28 @@ Die KI-Namensgebung erhält pro Vorgang die Kennung, Dauer, Ebene sowie die dire
 
 == 4. Netzplangenerierung
 
-=== 4.1 Schwierigkeitsprofil
+=== 4.1 Schwierigkeitsprofile
 
-Der aktuelle Generator enthält das Profil `Einfach` mit folgenden Bereichen:
+V6 bietet drei feste Schwierigkeitsprofile.
 
-[cols="2,2",options="header"]
+[cols="2,1,1,1",options="header"]
 |===
-| Parameter | Werte
-| Vorgangszahl | 6 bis 8
-| Vorgangsdauer | 1 bis 5 Zeiteinheiten
-| Startvorgänge | 1 bis 2
-| Endvorgänge | 1 bis 2
-| Verzweigungen | 1 bis 2
-| Zusammenführungen | 1 bis 2
-| Maximale direkte Vorgänger | 3
-| Maximale direkte Nachfolger | 3
+|Parameter |Einfach |Mittel |Schwer
+|Vorgangszahl |6–8 |9–12 |13–16
+|Vorgangsdauer in Zeiteinheiten |1–5 |1–10 |1–15
+|Startvorgänge |1–2 |1–3 |2–4
+|Endvorgänge |1–2 |1–3 |2–4
+|Verzweigungen |1–2 |2–4 |4–6
+|Zusammenführungen |1–2 |2–4 |4–6
+|Maximale direkte Vorgänger |3 |3 |4
+|Maximale direkte Nachfolger |3 |3 |4
 |===
 
-Die konkreten Zielwerte werden je Generierungsversuch zufällig aus dem Profil gewählt. `parameter_sind_moeglich()` prüft vorab grundlegende mathematische Bedingungen für die Kombination aus Start-/Endzahlen, Verzweigungen, Zusammenführungen und Gradgrenzen.
+Die konkreten Zielwerte werden je Generierungsversuch zufällig aus dem Profil gewählt. `parameter_sind_moeglich()` prüft vorab grundlegende mathematische Bedingungen für die Kombination aus Vorgangszahl, Start-/Endzahlen, Verzweigungen, Zusammenführungen und Gradgrenzen. Dazu gehören die verfügbare Zahl von Vorgängen für die jeweiligen Rollen sowie die Mindestkantenzahl für ein zusammenhängendes Netz.
 
 === 4.2 Aufbau der Grundstruktur
 
-`collections_zusammenfuehren()` startet mit einer Collection je Vorgang. In jedem Schritt werden zwei unterschiedliche Collections durch eine gerichtete Kante verbunden und anschließend vereinigt. Die Funktion führt rekursive Suche mit Backtracking aus, wenn eine Auswahl später zu keiner vollständigen Verbindung führt. Bei erfolgreichem Abschluss besteht die Grundstruktur aus genau `Anzahl Vorgänge - 1` Kanten.
+`collections_zusammenfuehren()` startet mit einer Collection je Vorgang. In jedem Schritt werden zwei unterschiedliche Collections durch eine gerichtete Kante verbunden und anschließend vereinigt. Die Funktion führt rekursive Suche mit Backtracking aus, wenn eine Auswahl später zu keiner vollständigen Verbindung führt. Bei erfolgreichem Abschluss besteht die Grundstruktur aus genau `Anzahl Vorgänge - 1` Kanten. Bei genau einem Start und einem Ende ist die Grundstruktur eine Kette in der zufällig gewählten Rangfolge.
 
 Die topologische Rangfolge bestimmt die zulässige Kantenrichtung. Sie verhindert, dass die Grundstruktur gerichtete Kreisläufe erzeugt. Die Schrittarten `BEIDE`, `NUR_START`, `NUR_ENDE` und `KEINES` steuern, ob eine Verbindung zugleich Start- und/oder Endvorgänge auflöst.
 
@@ -114,7 +114,7 @@ Die Validierung entfernt oder repariert keine Kanten. Ein ungültiger Kandidat f
 
 === 4.5 Hauptablauf
 
-`netzplan_generieren()` steuert die Generierung. Die Funktion prüft das Profil, erzeugt zufällige Parameter, versucht bis zu 200 Netzstrukturen, baut die Grundstruktur, ergänzt erforderliche Kanten, berechnet die Ebenen und Dauern, stellt das Ergebnis-Dictionary zusammen und validiert den fertigen Netzplan. Der erste gültige Netzplan wird zurückgegeben.
+`netzplan_generieren()` steuert die Generierung. Die Funktion prüft das Profil, erzeugt zufällige Parameter, versucht bis zu 200 Netzstrukturen, baut die Grundstruktur, ergänzt erforderliche Kanten, berechnet die Ebenen und Dauern, stellt das Ergebnis-Dictionary zusammen und validiert den fertigen Netzplan. Je Anlauf prüfen die beiden Backtracking-Phasen höchstens 256 unterschiedliche Zwischenstände. Bei erschöpftem Budget wird ein neuer Anlauf gewählt. Der erste gültige Netzplan wird zurückgegeben.
 
 == 5. Aufgabenstellung und KI-Vorgangsbezeichnungen
 
@@ -261,7 +261,7 @@ Graphviz wird lokal als Systemprogramm benötigt. Im Docker-Image wird Graphviz 
 
 == 11. Bekannte Einschränkungen und offene Erweiterungen
 
-* Es ist nur das Schwierigkeitsprofil `Einfach` implementiert.
+* Benutzerdefinierte Profile sind offen. Die drei festen Profile stehen an der API bereit. Für die spätere Auswahl in Carpet müssen die Enum-Werte im ALADIN-Workflow-Seed und in aktiven Registry-Einträgen ergänzt werden.
 * Es werden ausschließlich Ende-Anfang-Beziehungen verwendet.
 * Eine Prüfung auf transitive Redundanz ist nicht implementiert.
 * Für Typ 2 gibt es keine Folgefehlerbewertung.

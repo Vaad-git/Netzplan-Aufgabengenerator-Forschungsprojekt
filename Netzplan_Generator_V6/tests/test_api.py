@@ -2,12 +2,15 @@
 
 import json
 from http.server import HTTPServer
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import threading
 from urllib.request import Request, urlopen
 import unittest
 from unittest.mock import patch
 
 import api
+from netzplan.musterloesung import WERTE
 
 
 class APIAntwortTests(unittest.TestCase):
@@ -194,7 +197,7 @@ class APIAntwortTests(unittest.TestCase):
                 headers={"Content-Type": "application/json"},
                 method="POST",
             )
-            with urlopen(request) as response:
+            with urlopen(request, timeout=5) as response:
                 return json.loads(response.read())
 
         try:
@@ -210,6 +213,52 @@ class APIAntwortTests(unittest.TestCase):
                     post("/api/v1/aladin/grade", {"netzplan": {}, "answerTable": {}}),
                     expected_grade,
                 )
+
+            url = f"http://127.0.0.1:{server.server_port}"
+            with urlopen(f"{url}/api/v1/profile", timeout=5) as response:
+                profile = json.load(response)
+            self.assertEqual(
+                {name: profil["vorgangszahl"] for name, profil in profile.items()},
+                {"Einfach": [6, 8], "Mittel": [9, 12], "Schwer": [13, 16]},
+            )
+            for name, profil in profile.items():
+                with self.subTest(profil=name), TemporaryDirectory() as ordner:
+                    with patch("api.AUSGABE_DATEI", Path(ordner) / "netzplan.svg"):
+                        klassisch = post("/api/v1/netzplaene", {"schwierigkeitsgrad": name})
+                        self.assertEqual(klassisch["schwierigkeitsgrad"], name)
+                        self.assertIn("digraph", klassisch["solutionDotDescription"])
+                        with urlopen(url + klassisch["svg_url"], timeout=5) as response:
+                            self.assertIn(b"<svg", response.read())
+
+                    for typ in ("zeitwerte", "graphisch"):
+                        item = post("/api/v1/aladin/items", {
+                            "params": {"schwierigkeitsgrad": name, "aufgabentyp": typ},
+                        })
+                        netzplan = item["stimuli"]["netzplan"]
+                        self.assertEqual(netzplan["schwierigkeitsgrad"], name)
+                        self.assertEqual(netzplan["aufgabentyp"], typ)
+                        tabelle = item["stimuli"]["answerTable"]
+                        self.assertEqual(len(tabelle["rows"]), profil["vorgangszahl"][1])
+                        self.assertEqual(
+                            {row["name"] for row in tabelle["rows"] if row["name"]},
+                            set(netzplan["vorgaenge"]),
+                        )
+                        self.assertEqual(len({row["rowKey"] for row in tabelle["rows"]}),
+                                         len(tabelle["rows"]))
+                        sollwerte = item["solutions"]["referenceSolution"]["vorgaenge"]
+                        for row in tabelle["rows"]:
+                            if row["name"]:
+                                self.assertEqual(row["dauer"], netzplan["vorgaenge"][row["name"]]["dauer"])
+                                row.update({wert: sollwerte[row["name"]][wert] for wert in WERTE})
+                            else:
+                                self.assertEqual(row["dauer"], "")
+                                self.assertTrue(all(row[wert] == "" for wert in WERTE))
+
+                        ergebnis = post("/api/v1/aladin/grade", {
+                            "netzplan": netzplan, "answerTable": tabelle,
+                        })
+                        self.assertEqual(ergebnis["grade"], 100)
+                        self.assertEqual(ergebnis["details"]["anzahl_richtig"], len(sollwerte) * len(WERTE))
         finally:
             server.shutdown()
             server_thread.join()

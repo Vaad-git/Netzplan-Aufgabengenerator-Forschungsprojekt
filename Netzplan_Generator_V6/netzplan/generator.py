@@ -18,8 +18,32 @@ SCHWIERIGKEITSPROFILE = {
         "zusammenfuehrungen": (1, 2),
         "max_vorgaenger": 3,
         "max_nachfolger": 3,
-    }
+    },
+    "Mittel": {
+        "vorgangszahl": (9, 12),
+        "dauer": (1, 10),
+        "startvorgaenge": (1, 3),
+        "endvorgaenge": (1, 3),
+        "verzweigungen": (2, 4),
+        "zusammenfuehrungen": (2, 4),
+        "max_vorgaenger": 3,
+        "max_nachfolger": 3,
+    },
+    "Schwer": {
+        "vorgangszahl": (13, 16),
+        "dauer": (1, 15),
+        "startvorgaenge": (2, 4),
+        "endvorgaenge": (2, 4),
+        "verzweigungen": (4, 6),
+        "zusammenfuehrungen": (4, 6),
+        "max_vorgaenger": 4,
+        "max_nachfolger": 4,
+    },
 }
+
+# Je Suchphase und Anlauf begrenzt, damit ungünstige Zustände nicht
+# den gesamten Generierungslauf blockieren.
+MAX_SUCHSTELLUNGEN = 256
 
 
 # ============================================================
@@ -51,10 +75,16 @@ def struktur_zaehlen(knoten, kanten):
     return verzweigungen, zusammenfuehrungen, vorgaenger, nachfolger
 
 
-def parameter_sind_moeglich(startzahl, endzahl, verzweigungen, zusammenfuehrungen,
+def parameter_sind_moeglich(anzahl, startzahl, endzahl, verzweigungen, zusammenfuehrungen,
                             max_vorgaenger, max_nachfolger):
     """Prüft einfache mathematische Bedingungen für die Profilwerte."""
 
+    if startzahl + endzahl > anzahl:
+        return False
+    if verzweigungen > min(anzahl - endzahl, anzahl - 2):
+        return False
+    if zusammenfuehrungen > min(anzahl - startzahl, anzahl - 2):
+        return False
     if startzahl > 1 and max_vorgaenger < 2:
         return False
     if endzahl > 1 and max_nachfolger < 2:
@@ -79,7 +109,15 @@ def parameter_sind_moeglich(startzahl, endzahl, verzweigungen, zusammenfuehrunge
     groesster_unterschied = verzweigungen * (max_nachfolger - 1) - zusammenfuehrungen
     benoetigter_unterschied = endzahl - startzahl
 
-    return kleinster_unterschied <= benoetigter_unterschied <= groesster_unterschied
+    if not kleinster_unterschied <= benoetigter_unterschied <= groesster_unterschied:
+        return False
+
+    # Ein zusammenhängendes Netz braucht mindestens n - 1 Kanten.
+    maximale_kantenzahl = min(
+        anzahl - endzahl + verzweigungen * (max_nachfolger - 1),
+        anzahl - startzahl + zusammenfuehrungen * (max_vorgaenger - 1),
+    )
+    return maximale_kantenzahl >= anzahl - 1
 
 
 # ============================================================
@@ -96,6 +134,12 @@ def collections_zusammenfuehren(knoten, rang, startzahl, endzahl,
     zwei Collections durch genau eine gerichtete Kante verbunden und vereinigt.
     """
 
+    # Bei genau einem Start und Ende ist die Grundstruktur eine Kette.
+    # Deren Reihenfolge steht durch den zufällig gewählten Rang bereits fest.
+    if startzahl == endzahl == 1:
+        rangfolge = sorted(knoten, key=rang.__getitem__)
+        return list(zip(rangfolge, rangfolge[1:]))
+
     anzahl_schritte = len(knoten) - 1
 
     # So oft muss die Zahl der Start- und Endvorgänge durch eine Verbindung
@@ -110,6 +154,7 @@ def collections_zusammenfuehren(knoten, rang, startzahl, endzahl,
     moegliche_aufteilungen = list(range(minimum_beide, maximum_beide + 1))
     random.shuffle(moegliche_aufteilungen)
 
+    restliche_suchstellungen = MAX_SUCHSTELLUNGEN
     for anzahl_beide in moegliche_aufteilungen:
         nur_start = start_aufloesungen - anzahl_beide
         nur_ende = ende_aufloesungen - anzahl_beide
@@ -128,6 +173,7 @@ def collections_zusammenfuehren(knoten, rang, startzahl, endzahl,
         bereits_versuchte_stellungen = set()
 
         def weiterbauen(collections, kanten, schritt):
+            nonlocal restliche_suchstellungen
             if schritt == anzahl_schritte:
                 return kanten if len(collections) == 1 else None
 
@@ -140,9 +186,11 @@ def collections_zusammenfuehren(knoten, rang, startzahl, endzahl,
             if stellung in bereits_versuchte_stellungen:
                 return None
             bereits_versuchte_stellungen.add(stellung)
+            restliche_suchstellungen -= 1
 
-            vorgaenger, nachfolger = grade_berechnen(knoten, kanten)
-            verzweigungen, zusammenfuehrungen, _, _ = struktur_zaehlen(knoten, kanten)
+            verzweigungen, zusammenfuehrungen, vorgaenger, nachfolger = struktur_zaehlen(
+                knoten, kanten
+            )
             art = schrittarten[schritt]
             kandidaten = []
 
@@ -186,6 +234,8 @@ def collections_zusammenfuehren(knoten, rang, startzahl, endzahl,
             random.shuffle(kandidaten)
 
             for von, nach, links, rechts in kandidaten:
+                if restliche_suchstellungen == 0:
+                    break
                 neue_collection = links | rechts
                 neue_collections = [c for c in collections if c is not links and c is not rechts]
                 neue_collections.append(neue_collection)
@@ -199,6 +249,8 @@ def collections_zusammenfuehren(knoten, rang, startzahl, endzahl,
         ergebnis = weiterbauen([{name} for name in knoten], [], 0)
         if ergebnis is not None:
             return ergebnis
+        if restliche_suchstellungen == 0:
+            break
 
     return None
 
@@ -261,6 +313,8 @@ def struktur_ergaenzen(knoten, kanten, rang, startvorgaenge, endvorgaenge,
         random.shuffle(kandidaten)
 
         for kante in kandidaten:
+            if len(bereits_versuchte_stellungen) >= MAX_SUCHSTELLUNGEN:
+                break
             ergebnis = suchen(aktuelle_kanten + [kante])
             if ergebnis is not None:
                 return ergebnis
@@ -439,7 +493,7 @@ def netzplan_generieren(schwierigkeitsgrad="Einfach"):
         for verzweigungen in range(profil["verzweigungen"][0], profil["verzweigungen"][1] + 1):
             for zusammenfuehrungen in range(profil["zusammenfuehrungen"][0], profil["zusammenfuehrungen"][1] + 1):
                 if parameter_sind_moeglich(
-                    startzahl, endzahl, verzweigungen, zusammenfuehrungen,
+                    anzahl, startzahl, endzahl, verzweigungen, zusammenfuehrungen,
                     profil["max_vorgaenger"], profil["max_nachfolger"]
                 ):
                     moegliche_zielwerte.append((verzweigungen, zusammenfuehrungen))

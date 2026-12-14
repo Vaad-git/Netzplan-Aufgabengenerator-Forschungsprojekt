@@ -2,7 +2,7 @@
 
 import random
 
-from netzplan.generator import netzplan_generieren
+from netzplan.generator import SCHWIERIGKEITSPROFILE, netzplan_generieren
 from netzplan.netzplan_ausgabe import netzplan_ausgeben
 from netzplan.aufgabenstellung import aufgabenstellung_generieren
 from netzplan.ki_aufgabenstellung import bezeichnungen_mit_ki_generieren
@@ -203,7 +203,17 @@ def main():
     """Führt einen vollständigen lokalen Testlauf durch."""
 
     # 1. Netzplan einmal erzeugen.
-    plan = netzplan_generieren()
+    profile = list(SCHWIERIGKEITSPROFILE)
+    print("SCHWIERIGKEITSGRAD")
+    for nummer, profil in enumerate(profile, start=1):
+        print(f"{nummer} - {profil}")
+    nummern = {str(nummer) for nummer in range(1, len(profile) + 1)}
+    while True:
+        auswahl = input("Auswahl [1/2/3, Enter = Einfach]: ").strip() or "1"
+        if auswahl in nummern:
+            break
+        print("Ungültige Auswahl. Erlaubte Eingaben: 1, 2 oder 3.")
+    plan = netzplan_generieren(profile[int(auswahl) - 1])
 
     # 2. Vorgangsbezeichnungen über die Gemini API erzeugen.
     print("KI erstellt passende Vorgangsbezeichnungen ...")
@@ -223,6 +233,7 @@ def main():
     musterloesung = musterloesung_berechnen(plan)
 
     print("\nNETZPLAN WURDE ERZEUGT")
+    print("Schwierigkeitsgrad:", plan["schwierigkeitsgrad"])
     print("Vorgänge:", plan["vorgangszahl"])
     print("Kanten:", plan["anzahl_kanten"])
     print("Grafik:", datei.resolve())

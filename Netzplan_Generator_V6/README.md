@@ -64,6 +64,21 @@ $env:GEMINI_API_KEY = "API_SCHLUESSEL"
 
 Ohne verfügbaren API-Schlüssel bleibt der lokale Prototyp nutzbar; die strukturierte Aufgabenstellung verwendet dann die technischen Vorgangs-IDs.
 
+## Schwierigkeitsstufen
+
+| Parameter | Einfach | Mittel | Schwer |
+|---|---:|---:|---:|
+| Vorgangszahl | 6–8 | 9–12 | 13–16 |
+| Vorgangsdauer in Zeiteinheiten | 1–5 | 1–10 | 1–15 |
+| Startvorgänge | 1–2 | 1–3 | 2–4 |
+| Endvorgänge | 1–2 | 1–3 | 2–4 |
+| Verzweigungen | 1–2 | 2–4 | 4–6 |
+| Zusammenführungen | 1–2 | 2–4 | 4–6 |
+| Maximale direkte Vorgänger | 3 | 3 | 4 |
+| Maximale direkte Nachfolger | 3 | 3 | 4 |
+
+Eine Verzweigung ist ein Vorgang mit mindestens zwei direkten Nachfolgern. Eine Zusammenführung ist ein Vorgang mit mindestens zwei direkten Vorgängern. Der Generator prüft die gemeinsam gewählten Zielwerte und verwirft ungeeignete Anläufe. In der HTTP-API ist `Einfach` der Standardwert.
+
 ## Lokaler Konsolentest
 
 Im Verzeichnis `Netzplan_Generator_V6`:
@@ -72,7 +87,7 @@ Im Verzeichnis `Netzplan_Generator_V6`:
 python main.py
 ```
 
-Der Ablauf erzeugt einen Netzplan, die SVG-Grafik und eine strukturierte Aufgabenstellung. Sofern ein API-Schlüssel verfügbar ist, werden zuvor KI-Bezeichnungen erzeugt. Anschließend stehen drei Eingabemodi zur Verfügung:
+Zuerst wird die Schwierigkeitsstufe gewählt. Enter übernimmt `Einfach`. Anschließend erzeugt der Ablauf einen Netzplan, die SVG-Grafik und eine strukturierte Aufgabenstellung. Sofern ein API-Schlüssel verfügbar ist, werden zuvor KI-Bezeichnungen erzeugt. Anschließend stehen drei Eingabemodi zur Verfügung:
 
 1. Manuelle Eingabe der fünf Zeitwerte je Vorgang
 2. Automatische Übernahme der Musterlösung als Test
@@ -101,7 +116,7 @@ python api.py
 | Methode | Pfad | Zweck |
 |---|---|---|
 | GET | `/health` | Dienststatus |
-| GET | `/api/v1/profile` | Verfügbare Schwierigkeitsprofile |
+| GET | `/api/v1/profile` | Alle drei Profile mit ihren Parameterbereichen und Gradgrenzen |
 | POST | `/api/v1/netzplaene` | Netzplan und Aufgabenstellung erzeugen |
 | POST | `/api/v1/aladin/items` | ALADIN-ItemContent für einen HTTP-Workflow erzeugen |
 | POST | `/api/v1/aladin/grade` | Die fünf Zeit- und Pufferwerte anhand des Netzplans bewerten |
@@ -129,7 +144,11 @@ Der allgemeine Entwicklungsendpunkt `/api/v1/netzplaene` enthält weiterhin die 
 
 ### ALADIN und Carpet
 
+Für die spätere Auswahl in Carpet sind `Mittel` und `Schwer` im ALADIN-Workflow `netzplan-item` sowohl in `paramSchema.properties.schwierigkeitsgrad.enum` als auch in der Enum-Liste des Formularfelds zu ergänzen. Bei bestehenden Installationen ist auch der gespeicherte Registry-Eintrag zu aktualisieren. Der Seed wird beim Start nur für fehlende Workflows geladen. Anschließend sollten beide Aufgabentypen mit größeren Tabellen und Graphen in Carpet geprüft werden.
+
 `POST /api/v1/aladin/items` erwartet `schwierigkeitsgrad`, `ki_bezeichnungen` und `aufgabentyp` in einem `params`-Objekt. `aufgabentyp` ist `zeitwerte` (Typ 1, Standard) oder `graphisch` (Typ 2). Die Antwort liefert `stimuli.netzplan` mit Aufgabenstellung, Vorgängen, Kanten und einer Graphviz-DOT-Beschreibung, `stimuli.answerTable` für die Zeitwerteingabe und `solutions.referenceSolution` mit der berechneten Musterlösung.
+
+Die Antworttabelle enthält 8, 12 oder 16 Zeilen entsprechend der Profilobergrenze. Nicht belegte Zeilen kommen wie bisher als leere Reservezeilen mit eindeutiger `rowKey`. Unbenutzte Zeilen werden bei der Zeitwertbewertung übersprungen. Eingaben darin werden als zusätzliche Zeilen erkannt.
 
 In Carpet zeigt Typ 1 den vorgegebenen Netzplan. Die Lernenden tragen ihre Zeitwerte in einer Tabelle ein und fügen beliebig viele Zeilen `Von → Nach` für kritische Kanten hinzu. Typ 2 öffnet einen grafischen Editor. Vorgänge, Dauern und Zeitwerte können im Editor oder in der gekoppelten Tabelle bearbeitet werden. Die Lernenden zeichnen gerichtete Verbindungen und markieren kritische Kanten im Editor.
 
@@ -193,10 +212,10 @@ Falls V5 mit einem eigenen Compose-Projektnamen gestartet wurde, diesen anstelle
 
 ## Bekannte Einschränkungen
 
-- Das Profil `Einfach` ist derzeit das einzige implementierte Schwierigkeitsprofil.
+- Benutzerdefinierte Schwierigkeitsprofile sind eine spätere Erweiterung.
 - Es werden ausschließlich Ende-Anfang-Abhängigkeiten verwendet.
 - Die Strukturerweiterung verhindert doppelte identische Kanten, prüft aber keine transitive Redundanz.
-- Branch- und Merge-Zielzahlen werden exakt angestrebt; nicht erreichbare Generierungsversuche werden verworfen.
+- Die Zielzahlen für Verzweigungen und Zusammenführungen werden exakt eingehalten. Je Anlauf sind die Suchphasen auf je 256 untersuchte Zwischenstände begrenzt. Nach 200 erfolglosen Anläufen meldet die API einen Generierungsfehler.
 - Typ 2 und der lokale Konsolentest verwenden den direkten Sollvergleich ohne Teilpunkte für Folgefehler.
 - Die KI erzeugt nur Vorgangsbezeichnungen; die Netzstruktur, Dauern und Abhängigkeiten bleiben deterministisch durch den Generator vorgegeben.
 - Die KI-Ausgabe wird formal validiert; eine fachliche Qualitätskontrolle der erzeugten Bezeichnungen bleibt erforderlich.

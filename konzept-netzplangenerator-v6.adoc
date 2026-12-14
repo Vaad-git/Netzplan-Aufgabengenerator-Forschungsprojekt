@@ -22,19 +22,19 @@ In V6 werden ausschließlich Ende-Anfang-Beziehungen (EA, englisch Finish-to-Sta
 
 === 2.2 Schwierigkeitsprofile
 
-Die Generierungsparameter werden über vordefinierte Schwierigkeitsprofile gesteuert. In V6 ist ausschließlich das Profil „Einfach“ implementiert.
+Die Generierungsparameter werden über vordefinierte Schwierigkeitsprofile gesteuert. V6 bietet die Profile „Einfach“, „Mittel“ und „Schwer“. Mit dem Profil steigen die Anzahl und Dauer der Vorgänge sowie die Komplexität ihrer Abhängigkeiten.
 
-[cols="2,2",options="header"]
+[cols="2,1,1,1",options="header"]
 |===
-|Parameter |Profil „Einfach“
-|Vorgangszahl |6 bis 8
-|Vorgangsdauer |1 bis 5 Zeiteinheiten
-|Startvorgänge |1 bis 2
-|Endvorgänge |1 bis 2
-|Verzweigungen |1 bis 2
-|Zusammenführungen |1 bis 2
-|Maximale unmittelbare Vorgänger |3 je Vorgang
-|Maximale unmittelbare Nachfolger |3 je Vorgang
+|Parameter |Einfach |Mittel |Schwer
+|Vorgangszahl |6–8 |9–12 |13–16
+|Vorgangsdauer in Zeiteinheiten |1–5 |1–10 |1–15
+|Startvorgänge |1–2 |1–3 |2–4
+|Endvorgänge |1–2 |1–3 |2–4
+|Verzweigungen |1–2 |2–4 |4–6
+|Zusammenführungen |1–2 |2–4 |4–6
+|Maximale direkte Vorgänger |3 |3 |4
+|Maximale direkte Nachfolger |3 |3 |4
 |===
 
 Die konkreten Werte werden innerhalb der vorgegebenen Bereiche zufällig bestimmt. Start- und Endvorgänge sind in der Gesamtzahl der Vorgänge enthalten. Eine maximale Anzahl von Vorgängen pro Ebene ist in V6 nicht als eigener Profilparameter definiert.
@@ -76,7 +76,7 @@ Die Ebenen werden nach Abschluss der Kantenbildung anhand des längsten Weges be
 * Zusammenhang des ungerichtet betrachteten Netzplans,
 * vollständige und eindeutige Zuordnung der Vorgänge zu Ebenen.
 
-Die Generierung verwendet bis zu 200 Versuche. Nicht erfolgreiche Parameterkombinationen oder Strukturen werden verworfen. Wenn innerhalb der Versuche kein gültiger Netzplan entsteht, wird ein Fehler gemeldet.
+Die Generierung verwendet bis zu 200 Versuche. Nicht erfolgreiche Parameterkombinationen oder Strukturen werden verworfen. Pro Versuch untersucht jede Backtracking-Phase höchstens 256 unterschiedliche Zwischenstände. Bei je einem Start und Ende ergibt sich die Grundstruktur direkt als Kette in der zufälligen Rangfolge. Wenn innerhalb der Versuche kein gültiger Netzplan entsteht, wird ein Fehler gemeldet.
 
 == 4. Aufgabenstellung und Vorgangsbezeichnungen
 
@@ -138,7 +138,7 @@ Die vollständigen Regeln und Beispiele stehen in der link:Netzplan_Generator_V6
 
 Der lokale Testlauf in `main.py` führt die wesentlichen Komponenten zusammen:
 
-. Netzplan anhand des Profils „Einfach“ erzeugen.
+. Schwierigkeitsprofil auswählen und den Netzplan erzeugen.
 . Optional KI-generierte Vorgangsbezeichnungen anfordern.
 . SVG und strukturierte Aufgabenstellung aus demselben Netzplan erstellen.
 . Musterlösung berechnen.
@@ -198,7 +198,7 @@ Die KI-Tests verwenden simulierte Antworten und benötigen keinen echten API-Sch
 
 === 9.1 Implementiert
 
-* Zufällige Netzplangenerierung für das Profil „Einfach“ mit Collection-Zusammenführung und Strukturerweiterung.
+* Zufällige Netzplangenerierung für „Einfach“, „Mittel“ und „Schwer“ mit Collection-Zusammenführung und Strukturerweiterung.
 * Prüfung der wesentlichen strukturellen Gültigkeitsbedingungen.
 * Ableitung der Ebenen und SVG-Ausgabe.
 * Strukturierte Aufgabenstellung mit unmittelbaren Vorgängern und Vorgangsdauern.
@@ -212,7 +212,9 @@ Die KI-Tests verwenden simulierte Antworten und benötigen keinen echten API-Sch
 === 9.2 Noch offen
 
 * Zusammenhängende Fließtext-Aufgabenvariante.
-* Weitere Schwierigkeitsprofile und zusätzliche Anordnungsbeziehungen.
+* Benutzerdefinierte Schwierigkeitsprofile mit voneinander abhängigen, umsetzbaren Parameterbereichen.
+* Freischaltung von „Mittel“ und „Schwer“ im ALADIN-Workflow und Oberflächentest für beide Aufgabentypen.
+* Zusätzliche Anordnungsbeziehungen.
 * Prüfung und gegebenenfalls Vermeidung transitiver Redundanzen.
 * Weitere Ende-zu-Ende-Erprobung der lokalen ALADIN-Integration.
 
