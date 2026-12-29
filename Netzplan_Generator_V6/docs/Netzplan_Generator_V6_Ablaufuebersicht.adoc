@@ -6,7 +6,7 @@
 
 == 1. Zweck und Entwicklungsstand
 
-V6 ist ein Entwicklungsprototyp zur Erzeugung und Verarbeitung dynamischer Netzplanaufgaben. Die Implementierung umfasst die Generierung einer gerichteten, kreislauffreien Netzstruktur, eine SVG-Ausgabe, eine strukturierte Aufgabenstellung mit optionalen KI-Vorgangsbezeichnungen bei Typ 1, eine KI-Projektbeschreibung bei Typ 2, die Berechnung einer Musterlösung sowie einen direkten Einzelvergleich von Schülerwerten und Musterlösung.
+V6 ist ein Entwicklungsprototyp zur Erzeugung und Verarbeitung dynamischer Netzplanaufgaben. Die Implementierung umfasst die Generierung einer gerichteten, kreislauffreien Netzstruktur, DOT-Beschreibungen für LOOM, eine strukturierte Aufgabenstellung mit optionalen KI-Vorgangsbezeichnungen bei Typ 1, eine KI-Projektbeschreibung bei Typ 2, die Berechnung einer Musterlösung sowie einen direkten Einzelvergleich von Schülerwerten und Musterlösung.
 
 Die technische Dokumentation beschreibt den aktuellen Codezustand. Nicht implementierte Funktionen werden ausdrücklich als offene Erweiterungen gekennzeichnet.
 
@@ -29,8 +29,7 @@ Netzplan_Generator_V6/
 |   |-- ki_aufgabenstellung.py
 |   |-- ki_validierung.py
 |   |-- gemini.py
-|   |-- konsole.py
-|   `-- netzplan_ausgabe.py
+|   `-- dot_beschreibung.py
 |-- tests/
 |   |-- test_generator.py
 |   |-- test_musterloesung.py
@@ -40,9 +39,7 @@ Netzplan_Generator_V6/
 |-- docs/
 |   |-- KI_SETUP.md
 |   `-- Netzplan_Generator_V6_Ablaufuebersicht.adoc
-|-- ausgaben/
 |-- api.py
-|-- main.py
 |-- Dockerfile
 |-- docker-compose.yml
 |-- requirements.txt
@@ -67,16 +64,14 @@ Netzplan_Generator_V6/
 | `netzplan/ki_aufgabenstellung.py` | KI-Eingaben, Prompts und Aufrufsteuerung
 | `netzplan/ki_validierung.py` | Formale Prüfung der KI-Namen, Fließtexte und Dauerangaben
 | `netzplan/gemini.py` | Gemini-Client und Modellkonfiguration
-| `netzplan/konsole.py` | Eingabe, Testantworten und Ergebnisanzeige
-| `netzplan/netzplan_ausgabe.py` | DOT-Beschreibung und lokale SVG-Ausgabe über Graphviz
-| `main.py` | Lokaler Konsolenablauf einschließlich Eingabe- und Testmodi
+| `netzplan/dot_beschreibung.py` | DOT-Beschreibungen für LOOM
 | `api.py` | REST-Endpunkte zur Erzeugung eines Netzplans und einer Aufgabenstellung
 | `tests/` | Automatisierte Tests der Fachlogik und des API-Antwortaufbaus
 |===
 
 === Zusammenspiel der Module
 
-`main.py` und `api.py` starten die Generierung mit `netzplan_generieren()`. Der Generator zieht die Zielwerte aus `profile.py` und ruft die beiden Suchphasen in `struktur.py` auf. `graph.py` liefert die gemeinsamen Graphoperationen für Suche, Validierung und Zeitrechnung. Nach der Prüfung durch `validierung.py` folgen Dauervergabe und Aufgabenstellung.
+`api.py` startet die Generierung mit `netzplan_generieren()`. Der Generator zieht die Zielwerte aus `profile.py` und ruft die beiden Suchphasen in `struktur.py` auf. `graph.py` liefert die gemeinsamen Graphoperationen für Suche, Validierung und Zeitrechnung. Nach der Prüfung durch `validierung.py` folgen Dauervergabe und Aufgabenstellung.
 
 `ki_aufgabenstellung.py` nutzt `gemini.py` für die Anfrage und `ki_validierung.py` für die Antwortprüfung. Für die Bewertung liest `aladin_bewertung.py` die Tabelle ein. `musterloesung.py` verwendet dieselbe Zeitrechnung für die Referenz und die Folgefehlerprüfung. Die HTTP-Integrationstests liegen in `tests/test_http.py`, die direkten Antworttests in `tests/test_api.py`.
 
@@ -170,7 +165,7 @@ Der Prompt verlangt kurze, eindeutige, deutschsprachige Tätigkeitsbezeichnungen
 
 Die Antwort wird als JSON angefordert und anschließend formal geprüft. Die Validierung stellt sicher, dass genau die vorhandenen IDs zurückgegeben werden, keine Bezeichnung leer oder zu lang ist und keine Bezeichnung doppelt verwendet wird. Die fachliche Plausibilität und der gemeinsame Projektkontext können durch diese formalen Prüfungen nicht vollständig garantiert werden und müssen bei der Qualitätsbewertung zusätzlich betrachtet werden.
 
-Bei Typ 1 erzeugt die KI ausschließlich die Bezeichnungen. Vorgangszahl, technische IDs, Dauern, Ebenen und Kanten bleiben unverändert. Ohne verfügbaren API-Schlüssel oder bei einem API-Fehler verwendet der lokale Konsolenablauf ersatzweise die technischen IDs.
+Bei Typ 1 erzeugt die KI ausschließlich die Bezeichnungen. Vorgangszahl, technische IDs, Dauern, Ebenen und Kanten bleiben unverändert.
 
 === 5.3 KI-Fließtext für Typ 2
 
@@ -196,7 +191,7 @@ Die Funktion gibt die Projektdauer und für jeden Vorgang FAZ, FEZ, SAZ, SEZ und
 
 `loesung_vergleichen()` vergleicht jeden der fünf Schülerwerte eines Vorgangs unabhängig mit dem entsprechenden Musterwert. Ein Wert gilt nur bei exakter Übereinstimmung als richtig. Fehlende Werte werden als falsch gewertet. Zusätzliche, unbekannte Vorgangskennungen verhindern eine vollständig korrekte Gesamtbewertung.
 
-Der direkte Vergleich bleibt Grundlage der Wertung. Bei Aufgabentyp 1 in Carpet ergänzt V6 halbe Punkte für nachvollziehbare Folgefehler. In Typ 2 und im lokalen Konsolentest bleibt der direkte Vergleich ohne Folgefehlerbewertung.
+Der direkte Vergleich bleibt Grundlage der Wertung. Bei Aufgabentyp 1 in Carpet ergänzt V6 halbe Punkte für nachvollziehbare Folgefehler. In Typ 2 bleibt der direkte Vergleich ohne Folgefehlerbewertung.
 
 === 6.3 Bewertung in ALADIN
 
@@ -216,28 +211,13 @@ Pro falscher Zeit wird höchstens ein isolierter Rechenlauf ausgeführt. Hinzu k
 
 Die Regeln mit Beispielen stehen im link:../README.md#bewertung-in-carpet[README unter Bewertung in Carpet].
 
-== 7. SVG-Ausgabe
+== 7. Darstellung in LOOM
 
-`netzplan_ausgeben()` erzeugt eine DOT-Beschreibung und ruft das Systemprogramm `dot` von Graphviz auf. Die SVG-Datei wird im Projektverzeichnis unter `ausgaben/netzplan.svg` gespeichert. Ein relativer Ausgabepfad wird unabhängig vom aktuellen Terminal-Arbeitsverzeichnis auf den V6-Projektordner bezogen.
+`netzplan_dot_beschreibung()` erzeugt DOT für Aufgabe, Musterlösung und den farblichen Vergleich. ALADIN übergibt die Texte an LOOM. Das Rendering erfolgt im Browser.
 
 Startvorgänge werden grün, Endvorgänge orange und übrige Vorgänge grau dargestellt. Kanten der Grundstruktur und der Strukturerweiterung erhalten unterschiedliche Farben. Bei vorhandenen KI-Bezeichnungen erscheinen Name, technische ID und Dauer im Knoten.
 
-== 8. Lokaler Konsolenablauf
-
-`main.py` führt einen vollständigen lokalen Testlauf aus:
-
-. Netzplan generieren.
-. Optional KI-Bezeichnungen über Gemini erzeugen; bei einem Fehler auf technische IDs zurückfallen.
-. SVG, strukturierte Aufgabenstellung und Musterlösung erstellen.
-. Schülerlösung über einen der folgenden Modi bereitstellen:
-.. manuelle Eingabe der Werte FAZ, FEZ, SAZ, SEZ und GP je Vorgang,
-.. automatische Übernahme der vollständigen Musterlösung,
-.. automatische Übernahme der Musterlösung mit genau einem zufällig ausgewählten Wert, der um eins erhöht wurde.
-. Schülerlösung direkt mit der Musterlösung vergleichen und Einzel- sowie Gesamtergebnis ausgeben.
-
-Die beiden automatischen Modi testen den Vergleich. In Carpet steht Lernenden die Eingabe über Typ 1 oder Typ 2 zur Verfügung.
-
-== 9. REST-Schnittstelle
+== 8. REST-Schnittstelle
 
 `api.py` stellt die folgenden Endpunkte bereit:
 
@@ -246,34 +226,23 @@ Die beiden automatischen Modi testen den Vergleich. In Carpet steht Lernenden di
 | Methode | Pfad | Funktion
 | `GET` | `/health` | Statusprüfung des Dienstes
 | `GET` | `/api/v1/profile` | Ausgabe der verfügbaren Schwierigkeitsprofile
-| `POST` | `/api/v1/netzplaene` | Erzeugung eines Netzplans und einer strukturierten Aufgabenstellung
 | `POST` | `/api/v1/aladin/items` | Erzeugung von Itemdaten und DOT für ALADIN
 | `POST` | `/api/v1/aladin/grade` | Prüfung der Zeit- und Pufferwerte und Rückgabe der Musterlösungsansichten als DOT
-| `GET` | `/api/v1/netzplan.svg` | Abruf der zuletzt erzeugten SVG-Datei
 |===
 
-Der Entwicklungsendpunkt `/api/v1/netzplaene` akzeptiert `schwierigkeitsgrad`, `ki_bezeichnungen`, `aufgabentyp` und `ki_aufgabenstellung`. Er liefert unter anderem den Aufgabentext, die SVG-URL und eine DOT-Beschreibung der Musterlösung. Standardmäßig sind die KI-Optionen deaktiviert. `ki_bezeichnungen` ist für beide Typen verfügbar. `ki_aufgabenstellung` ist für Typ 2 verfügbar und schließt die KI-Bezeichnungen ein. Fehler der aktivierten KI-Funktion liefern HTTP `502`.
+`/api/v1/aladin/items` erwartet ein `params`-Objekt mit `schwierigkeitsgrad`, `aufgabentyp`, `ki_bezeichnungen` und `ki_aufgabenstellung`. Bei Typ 2 aktiviert der KI-Fließtext auch die KI-Bezeichnungen. `/api/v1/aladin/grade` erhält den Netzplan und die Zeitwerte in `answerTable`.
 
-`/api/v1/aladin/items` übernimmt dieselben Parameter in einem `params`-Objekt. `/api/v1/aladin/grade` erhält den Netzplan und die Zeitwerte in `answerTable`. Die ALADIN-Endpunkte erzeugen keine SVG-Datei.
+Die API verwendet den Python-Standardserver `HTTPServer`, verarbeitet Anfragen nacheinander und besitzt keine Authentifizierung. Sie ist ein Entwicklungsprototyp und nicht für einen ungeschützten produktiven Betrieb vorgesehen.
 
-Die API verwendet den Python-Standardserver `HTTPServer`, verarbeitet Anfragen nacheinander und besitzt keine Authentifizierung. Sie ist ein Entwicklungsprototyp und nicht für einen ungeschützten produktiven Betrieb vorgesehen. Die SVG-Datei wird bei jeder neuen Generierung überschrieben.
+== 9. Tests und Ausführung
 
-== 10. Tests und Ausführung
-
-Die automatisierten Tests befinden sich im Verzeichnis `tests/`. Sie prüfen die Netzplangenerierung, SVG-Ausgabe, Musterlösungsberechnung, den direkten Vergleich, die Datenaufbereitung und Validierung der KI-Namen sowie den Aufbau der API-Antwort. Die KI-Tests verwenden simulierte Antworten und benötigen keinen API-Schlüssel.
+Die automatisierten Tests befinden sich im Verzeichnis `tests/`. Sie prüfen die Netzplangenerierung, DOT-Beschreibungen, Musterlösungsberechnung, den direkten Vergleich, die Datenaufbereitung und Validierung der KI-Namen sowie den Aufbau der API-Antwort. Die KI-Tests verwenden simulierte Antworten und benötigen keinen API-Schlüssel.
 
 Testausführung aus dem Verzeichnis `Netzplan_Generator_V6`:
 
 [source,powershell]
 ----
 python -m unittest discover -s tests -v
-----
-
-Lokaler Konsolenablauf:
-
-[source,powershell]
-----
-python main.py
 ----
 
 REST-Schnittstelle:
@@ -291,9 +260,9 @@ docker compose up --build
 docker compose down
 ----
 
-Graphviz wird lokal als Systemprogramm benötigt. Im Docker-Image wird Graphviz über den Paketmanager installiert. Die Gemini-Abhängigkeit wird über `requirements.txt` installiert.
+Die Gemini-Abhängigkeit wird über `requirements.txt` installiert.
 
-== 11. Bekannte Einschränkungen und offene Erweiterungen
+== 10. Bekannte Einschränkungen und offene Erweiterungen
 
 * Benutzerdefinierte Profile sind offen. Die drei festen Profile stehen an der API bereit.
 * Es werden ausschließlich Ende-Anfang-Beziehungen verwendet.

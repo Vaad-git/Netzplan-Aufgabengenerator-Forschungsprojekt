@@ -26,45 +26,39 @@ class APIAntwortTests(unittest.TestCase):
             "stufen": [["A"], ["B"]],
         }
 
-    @patch("api.netzplan_ausgeben")
     @patch("api.aufgabenstellung_generieren", return_value="Aufgabentext")
     @patch("api.netzplan_generieren")
-    def test_antwort_ohne_ki(self, generator_mock, aufgabe_mock, svg_mock):
+    def test_antwort_ohne_ki(self, generator_mock, aufgabe_mock):
         generator_mock.return_value = self.plan
 
-        antwort = api.netzplan_antwort_erstellen()
+        antwort = api.netzplan_daten_erstellen()
 
         self.assertEqual(antwort["bezeichnungen"], {})
         self.assertEqual(antwort["aufgabenstellung"], "Aufgabentext")
-        self.assertEqual(antwort["svg_url"], "/api/v1/netzplan.svg")
         generator_mock.assert_called_once_with("Einfach")
         aufgabe_mock.assert_called_once_with(self.plan, {})
-        svg_mock.assert_called_once()
 
-    @patch("api.netzplan_ausgeben")
     @patch("api.aufgabenstellung_generieren", return_value="KI-Aufgabentext")
     @patch("api.bezeichnungen_mit_ki_generieren", return_value={"A": "Anlage prüfen", "B": "Produkt verpacken"})
     @patch("api.netzplan_generieren")
-    def test_antwort_mit_ki(self, generator_mock, ki_mock, aufgabe_mock, svg_mock):
+    def test_antwort_mit_ki(self, generator_mock, ki_mock, aufgabe_mock):
         generator_mock.return_value = self.plan
 
-        antwort = api.netzplan_antwort_erstellen(ki_bezeichnungen=True)
+        antwort = api.netzplan_daten_erstellen(ki_bezeichnungen=True)
 
         self.assertEqual(antwort["bezeichnungen"]["A"], "Anlage prüfen")
         self.assertEqual(antwort["aufgabenstellung"], "KI-Aufgabentext")
         ki_mock.assert_called_once_with(self.plan)
         aufgabe_mock.assert_called_once_with(self.plan, ki_mock.return_value)
-        svg_mock.assert_called_once()
 
     def test_ungueltige_ki_option(self):
         with self.assertRaises(ValueError):
-            api.netzplan_antwort_erstellen(ki_bezeichnungen="ja")
+            api.netzplan_daten_erstellen(ki_bezeichnungen="ja")
 
-    @patch("api.netzplan_ausgeben")
     @patch("api.musterloesung_berechnen")
     @patch("api.aufgabenstellung_generieren", return_value="Aufgabentext")
     @patch("api.netzplan_generieren")
-    def test_aladin_item_antwort(self, generator_mock, aufgabe_mock, muster_mock, svg_mock):
+    def test_aladin_item_antwort(self, generator_mock, aufgabe_mock, muster_mock):
         generator_mock.return_value = self.plan
         muster_mock.return_value = {"vorgaenge": {}}
 
@@ -82,7 +76,6 @@ class APIAntwortTests(unittest.TestCase):
         generator_mock.assert_called_once_with("Einfach")
         aufgabe_mock.assert_called_once_with(self.plan, {})
         muster_mock.assert_called_once_with(stimuli["netzplan"])
-        svg_mock.assert_not_called()
 
     @patch("api.aufgabenstellung_generieren")
     @patch("api.bezeichnungen_mit_ki_generieren")

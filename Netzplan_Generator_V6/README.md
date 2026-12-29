@@ -8,12 +8,12 @@ V6 ist ein Entwicklungsprototyp zur zufälligen Erzeugung gerichteter, kreislauf
 - Zusammenhängende Grundstruktur durch schrittweise Collection-Zusammenführung
 - Ergänzung von Kanten ohne transitive Redundanz
 - Validierung der erzeugten Netzstruktur
-- SVG-Ausgabe mit Graphviz
+- DOT-Beschreibungen für die Darstellung über LOOM
 - Strukturierte Aufgabenstellung mit Vorgangsdauern und direkten Abhängigkeiten
 - Optionale KI-Vorgangsbezeichnungen für beide Aufgabentypen sowie optionaler KI-Fließtext bei Typ 2
 - Berechnung von FAZ, FEZ, SAZ, SEZ und Gesamtpuffer
 - Einzelvergleich von Zeitwerten und Musterlösung sowie Teilpunkte für Folgefehler bei Typ 1 in Carpet
-- Lokaler Konsolentest und einfache REST-Schnittstelle
+- REST-Schnittstelle für ALADIN
 
 Der KI-Fließtext ist Teil des grafischen Aufgabentyps. Die Folgefehlerbewertung ist für Aufgabentyp 1 in Carpet verfügbar.
 
@@ -35,13 +35,10 @@ Netzplan_Generator_V6/
 │   ├── ki_aufgabenstellung.py  # KI-Eingaben, Prompts und Aufrufsteuerung
 │   ├── ki_validierung.py       # Formale Prüfung der KI-Namen, Fließtexte und Dauerangaben
 │   ├── gemini.py               # Gemini-Client und Modellkonfiguration
-│   ├── konsole.py              # Eingabe, Testantworten und Ergebnisanzeige
-│   └── netzplan_ausgabe.py     # DOT-Beschreibung und lokale SVG-Ausgabe über Graphviz
+│   └── dot_beschreibung.py     # DOT-Beschreibungen für LOOM
 ├── tests/                    # Automatisierte Tests
 ├── docs/                     # Technische Dokumentation und KI-Einrichtung
-├── ausgaben/                 # Generierte SVG-Datei
 ├── api.py                    # REST-Einstiegspunkt
-├── main.py                   # Lokaler Konsolen-Einstiegspunkt
 ├── Dockerfile                # Containerdefinition
 ├── docker-compose.yml        # Lokale Container-Orchestrierung
 ├── requirements.txt          # Python-Abhängigkeiten
@@ -53,7 +50,6 @@ Netzplan_Generator_V6/
 Für den lokalen Betrieb werden benötigt:
 
 - Python 3.10 oder neuer
-- Graphviz als Systemprogramm; der Befehl `dot` muss im `PATH` verfügbar sein
 - Für KI-Namen oder KI-Fließtext: ein Gemini-API-Schlüssel und das Python-Paket `google-genai`
 
 Die Python-Abhängigkeiten werden im Projektordner installiert:
@@ -71,8 +67,6 @@ PowerShell, nur für das aktuelle Terminal:
 ```powershell
 $env:GEMINI_API_KEY = "API_SCHLUESSEL"
 ```
-
-Der lokale Konsolentest für Typ 1 verwendet bei fehlendem API-Schlüssel die technischen Vorgangs-IDs.
 
 ## Schwierigkeitsstufen
 
@@ -99,22 +93,6 @@ Je Anlauf sind beide Suchphasen auf jeweils 256 Suchstellungen begrenzt. Vor der
 
 **Rückfalllösung.** Erst wenn die Suche nach 1.000 Anläufen oder zwei Sekunden ohne Ergebnis endet, wählt V6 zufällig eine von fünf Strukturvorlagen des gewählten Profils. Die tatsächlichen Strukturwerte der Vorlage ersetzen dann die ursprünglich gezogenen Zielwerte. V6 protokolliert den Grund, das Profil und die Vorlagennummer. Nach der Prüfung zieht V6 neue Dauern und verarbeitet die Aufgabe wie gewohnt weiter. Ungültige Eingaben und andere Fehler werden weitergegeben.
 
-## Lokaler Konsolentest
-
-Im Verzeichnis `Netzplan_Generator_V6`:
-
-```powershell
-python main.py
-```
-
-Zuerst wird die Schwierigkeitsstufe gewählt. Enter übernimmt `Einfach`. Anschließend erzeugt der Ablauf einen Netzplan, die SVG-Grafik und eine strukturierte Aufgabenstellung. Sofern ein API-Schlüssel verfügbar ist, werden zuvor KI-Bezeichnungen erzeugt. Anschließend stehen drei Eingabemodi zur Verfügung:
-
-1. Manuelle Eingabe der fünf Zeitwerte je Vorgang
-2. Automatische Übernahme der Musterlösung als Test
-3. Automatische Übernahme der Musterlösung mit einem zufällig ausgewählten, um eins erhöhten Wert
-
-Die SVG-Datei wird unter `ausgaben/netzplan.svg` gespeichert und bei einer neuen Generierung überschrieben. Für einen reinen Texttest von Typ 2 wählst du nach `python main.py --aufgabentyp graphisch` eine Schwierigkeitsstufe. Die Konsole zeigt das Szenario und den festen Arbeitsauftrag.
-
 ## Tests
 
 Alle Tests werden aus dem Verzeichnis `Netzplan_Generator_V6` gestartet:
@@ -123,7 +101,7 @@ Alle Tests werden aus dem Verzeichnis `Netzplan_Generator_V6` gestartet:
 python -m unittest discover -s tests -v
 ```
 
-Die Tests für Datenaufbereitung, Antwortvalidierung, Musterlösung, Vergleich und API-Antwortaufbau benötigen keinen gültigen Gemini-API-Schlüssel. Ein echter API-Aufruf wird separat über `python main.py` oder die REST-Schnittstelle mit `ki_bezeichnungen: true` beziehungsweise `aufgabentyp: "graphisch"` und `ki_aufgabenstellung: true` geprüft.
+Die Tests verwenden simulierte KI-Antworten. Die [KI-Anleitung](docs/KI_SETUP.md) beschreibt den Test über ALADIN.
 
 ## REST-Schnittstelle
 
@@ -137,30 +115,20 @@ python api.py
 |---|---|---|
 | GET | `/health` | Dienststatus |
 | GET | `/api/v1/profile` | Alle drei Profile mit ihren Parameterbereichen und Gradgrenzen |
-| POST | `/api/v1/netzplaene` | Netzplan und Aufgabenstellung erzeugen |
 | POST | `/api/v1/aladin/items` | ALADIN-ItemContent für einen HTTP-Workflow erzeugen |
 | POST | `/api/v1/aladin/grade` | Die fünf Zeit- und Pufferwerte anhand des Netzplans bewerten |
-| GET | `/api/v1/netzplan.svg` | Zuletzt erzeugte SVG-Datei abrufen |
 
-Beispiel für eine Anfrage ohne KI:
-
-```json
-{
-  "schwierigkeitsgrad": "Einfach",
-  "ki_bezeichnungen": false
-}
-```
-
-Beispiel für eine Anfrage mit KI-Namensgebung:
+Beispiel für `POST /api/v1/aladin/items`
 
 ```json
 {
-  "schwierigkeitsgrad": "Einfach",
-  "ki_bezeichnungen": true
+  "params": {
+    "schwierigkeitsgrad": "Einfach",
+    "aufgabentyp": "zeitwerte",
+    "ki_bezeichnungen": false
+  }
 }
 ```
-
-Der allgemeine Entwicklungsendpunkt `/api/v1/netzplaene` enthält weiterhin die lokale SVG-Testausgabe. Die ALADIN-Endpunkte liefern dagegen strukturierte Itemdaten und erzeugen keine SVG-Datei.
 
 ### Auswahl der Aufgabenstellung
 
@@ -213,7 +181,7 @@ Die API verwendet derzeit den Python-Standardserver `HTTPServer`, verarbeitet An
 
 ## Docker
 
-Docker installiert Graphviz und die in `requirements.txt` aufgeführten Python-Pakete. Für die KI-Funktionen kann `GEMINI_API_KEY` über die Umgebungsvariable oder eine lokale `.env`-Datei bereitgestellt werden.
+Docker installiert die Python-Pakete aus `requirements.txt`. Für die KI-Funktionen wird `GEMINI_API_KEY` über die Umgebung oder die lokale `.env` bereitgestellt.
 
 ```powershell
 docker compose up --build
@@ -240,5 +208,5 @@ Falls V5 mit einem eigenen Compose-Projektnamen gestartet wurde, diesen anstelle
 
 - Benutzerdefinierte Schwierigkeitsprofile sind eine spätere Erweiterung.
 - Es werden ausschließlich Ende-Anfang-Abhängigkeiten verwendet.
-- Typ 2 und der lokale Konsolentest verwenden den direkten Sollvergleich ohne Teilpunkte für Folgefehler.
+- Typ 2 verwendet den direkten Sollvergleich ohne Teilpunkte für Folgefehler.
 - Die KI-Ausgabe wird formal validiert. Auch ein formal gültiger Text kann Abhängigkeiten auslassen oder falsch beschreiben. Die fachliche Prüfung der freien Formulierungen bleibt erforderlich.

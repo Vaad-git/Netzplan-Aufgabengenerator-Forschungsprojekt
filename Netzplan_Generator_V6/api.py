@@ -2,8 +2,6 @@
 
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
-from pathlib import Path
-import subprocess
 
 from netzplan.generator import SCHWIERIGKEITSPROFILE, netzplan_generieren
 from netzplan.aufgabenstellung import (
@@ -16,11 +14,8 @@ from netzplan.ki_aufgabenstellung import (
 )
 from netzplan.aladin_bewertung import aladin_antwort_bewerten
 from netzplan.musterloesung import musterloesung_berechnen
-from netzplan.netzplan_ausgabe import netzplan_ausgeben, netzplan_dot_beschreibung
+from netzplan.dot_beschreibung import netzplan_dot_beschreibung
 
-PROJEKTORDNER = Path(__file__).resolve().parent
-AUSGABE_DATEI = PROJEKTORDNER / "ausgaben" / "netzplan.svg"
-AUSGABE_DATEI.parent.mkdir(parents=True, exist_ok=True)
 ALADIN_TABELLENSPALTEN = [
     {"name": "name", "label": "Vorgang", "field": "name"},
     {"name": "dauer", "label": "Dauer", "field": "dauer"},
@@ -69,26 +64,6 @@ def netzplan_daten_erstellen(
         "dotDescription": netzplan_dot_beschreibung(plan, bezeichnungen),
     }
 
-
-def netzplan_antwort_erstellen(
-    schwierigkeitsgrad="Einfach", ki_bezeichnungen=False, aufgabentyp="zeitwerte",
-    *, ki_aufgabenstellung=False,
-):
-    """Erzeugt Netzplan und Aufgabenstellung samt lokaler SVG-Testgrafik."""
-
-    netzplan = netzplan_daten_erstellen(
-        schwierigkeitsgrad, ki_bezeichnungen, aufgabentyp,
-        ki_aufgabenstellung=ki_aufgabenstellung,
-    )
-    netzplan_ausgeben(netzplan, AUSGABE_DATEI, bezeichnungen=netzplan["bezeichnungen"])
-    musterloesung = musterloesung_berechnen(netzplan)
-    return {
-        **netzplan,
-        "solutionDotDescription": netzplan_dot_beschreibung(
-            netzplan, musterloesung=musterloesung
-        ),
-        "svg_url": "/api/v1/netzplan.svg",
-    }
 
 def aladin_item_antwort_erstellen(params):
     """Erzeugt ItemContent im HTTP-Workflow-Format von ALADIN."""
@@ -156,13 +131,11 @@ class APIHandler(BaseHTTPRequestHandler):
             self.json_antwort({"status": "ok"})
         elif self.path == "/api/v1/profile":
             self.json_antwort(SCHWIERIGKEITSPROFILE)
-        elif self.path == "/api/v1/netzplan.svg":
-            self.svg_antwort()
         else:
             self.json_antwort({"fehler": "Endpunkt nicht gefunden."}, 404)
 
     def do_POST(self):
-        if self.path not in ("/api/v1/aladin/items", "/api/v1/aladin/grade", "/api/v1/netzplaene"):
+        if self.path not in ("/api/v1/aladin/items", "/api/v1/aladin/grade"):
             self.json_antwort({"fehler": "Endpunkt nicht gefunden."}, 404)
             return
 
@@ -175,7 +148,10 @@ class APIHandler(BaseHTTPRequestHandler):
             daten = json.loads(text) if text else {}
             if not isinstance(daten, dict):
                 raise ValueError("Der Anfrageinhalt muss ein JSON-Objekt sein.")
-            antwort = self._post_verarbeiten(daten)
+            if self.path == "/api/v1/aladin/items":
+                antwort = aladin_item_antwort_erstellen(daten.get("params", {}))
+            else:
+                antwort = aladin_antwort_bewerten(daten)
         except (UnicodeDecodeError, json.JSONDecodeError) as fehler:
             self.json_antwort({"fehler": f"Ungültiger JSON-Anfrageinhalt: {fehler}"}, 400)
         except ValueError as fehler:
@@ -184,41 +160,12 @@ class APIHandler(BaseHTTPRequestHandler):
             if self.path == "/api/v1/aladin/grade":
                 raise
             self.json_antwort({"fehler": str(fehler)}, 502)
-        except Exception as fehler:
-            if self.path == "/api/v1/netzplaene":
-                self.json_antwort({"fehler": "Die Netzplanaufgabe konnte nicht erstellt werden."}, 500)
-            elif self.path == "/api/v1/aladin/items" and isinstance(fehler, (OSError, subprocess.SubprocessError)):
-                self.json_antwort({"fehler": f"Die Netzplanaufgabe konnte nicht erstellt werden: {fehler}"}, 500)
-            else:
+        except OSError as fehler:
+            if self.path == "/api/v1/aladin/grade":
                 raise
+            self.json_antwort({"fehler": f"Die Netzplanaufgabe konnte nicht erstellt werden: {fehler}"}, 500)
         else:
             self.json_antwort(antwort)
-
-    def _post_verarbeiten(self, daten):
-        if self.path == "/api/v1/aladin/items":
-            return aladin_item_antwort_erstellen(daten.get("params", {}))
-        if self.path == "/api/v1/aladin/grade":
-            return aladin_antwort_bewerten(daten)
-        return netzplan_antwort_erstellen(
-            daten.get("schwierigkeitsgrad", "Einfach"),
-            daten.get("ki_bezeichnungen", False),
-            daten.get("aufgabentyp", "zeitwerte"),
-            ki_aufgabenstellung=daten.get("ki_aufgabenstellung", False),
-        )
-
-    def svg_antwort(self):
-        """Gibt die zuletzt erzeugte SVG-Datei zurück."""
-
-        if not AUSGABE_DATEI.exists():
-            self.json_antwort({"fehler": "Es wurde noch kein Netzplan erzeugt."}, 404)
-            return
-
-        inhalt = AUSGABE_DATEI.read_bytes()
-        self.send_response(200)
-        self.send_header("Content-Type", "image/svg+xml; charset=utf-8")
-        self.send_header("Content-Length", str(len(inhalt)))
-        self.end_headers()
-        self.wfile.write(inhalt)
 
     def json_antwort(self, daten, status=200):
         inhalt = json.dumps(daten, ensure_ascii=False).encode("utf-8")

@@ -10,7 +10,7 @@ Projektseminar VocationALADIN – Wintersemester 2026/2027
 
 Das Projekt erzeugt individuelle Netzplanaufgaben mit zufällig bestimmten Vorgängen, Dauern und Abhängigkeiten. V6 stellt Aufgaben und Zeitwertbewertungen über HTTP für VocationALADIN bereit. Carpet übernimmt die Aufgabenauswahl und Ergebnisansicht. LOOM stellt den vorgegebenen Plan oder den grafischen Editor dar.
 
-Typ 1 gibt den Netzplan vor und erfasst berechnete Zeitwerte sowie den kritischen Pfad. Typ 2 lässt den Netzplan selbst zeichnen und bewertet dessen Struktur. Gemini ergänzt optional Vorgangsbezeichnungen für beide Typen. Bei Typ 2 kann Gemini außerdem die Projektbeschreibung samt Bezeichnungen formulieren. Für lokale Einzeltests stehen weiterhin die Konsole und der SVG-Export zur Verfügung.
+Typ 1 gibt den Netzplan vor und erfasst berechnete Zeitwerte sowie den kritischen Pfad. Typ 2 lässt den Netzplan selbst zeichnen und bewertet dessen Struktur. Gemini ergänzt optional Vorgangsbezeichnungen für beide Typen. Bei Typ 2 kann Gemini außerdem die Projektbeschreibung samt Bezeichnungen formulieren.
 
 == 2. Fachliche Grundlagen und Generierungsparameter
 
@@ -90,7 +90,7 @@ Optional kann die technische Kennung eines Vorgangs (z. B. A, B, C) durch eine s
 
 Die KI soll kurze, eindeutige und zueinander passende Tätigkeitsbezeichnungen für ein gemeinsames Projektszenario erzeugen. Die Antwort wird als JSON verarbeitet und auf Vollständigkeit, Eindeutigkeit und zulässige Länge geprüft.
 
-Die KI darf weder Vorgänge hinzufügen oder entfernen noch Dauern, Kanten, Ebenen oder sonstige Netzplandaten verändern. Die technischen Vorgangskennungen bleiben als stabile Referenzen erhalten und werden in der Grafik ergänzend angezeigt. Bei einem lokalen Konsolenlauf kann bei fehlender API-Konfiguration oder einem KI-Fehler auf die technischen Kennungen zurückgegriffen werden. Bei einer explizit mit KI angeforderten REST-Anfrage wird ein API-Fehler als Fehlerantwort zurückgegeben.
+Die KI darf weder Vorgänge hinzufügen oder entfernen noch Dauern, Kanten, Ebenen oder sonstige Netzplandaten verändern. Die technischen Vorgangskennungen bleiben als stabile Referenzen erhalten und werden in der Grafik ergänzend angezeigt.
 
 === 4.3 KI-Fließtext für Typ 2
 
@@ -120,7 +120,7 @@ Die Berechnung setzt einen gültigen, kreislauffreien Netzplan mit mindestens ei
 
 Die erste Bewertungsstufe vergleicht jeden Schülerwert unabhängig mit dem entsprechenden Wert der Musterlösung. Für jeden Vorgang werden FAZ, FEZ, SAZ, SEZ und Gesamtpuffer einzeln als richtig oder falsch markiert. Fehlende Werte gelten als falsch. Das Ergebnis enthält die Anzahl richtiger Werte, die Gesamtanzahl und den prozentualen Anteil.
 
-Der direkte Vergleich liefert die Volltreffer. Bei Typ 1 folgt darauf die Prüfung auf Folgefehler. Typ 2 und der lokale Konsolentest verwenden den direkten Zeitwertvergleich.
+Der direkte Vergleich liefert die Volltreffer. Bei Typ 1 folgt darauf die Prüfung auf Folgefehler. Typ 2 verwendet den direkten Zeitwertvergleich.
 
 === 5.3 Folgefehler und erweiterte Bewertung
 
@@ -130,22 +130,9 @@ Bei Typ 2 ergänzt ALADIN den direkten Zeitwertvergleich um Kennungen, Dauern, g
 
 Die vollständigen Regeln und Beispiele stehen in der link:Netzplan_Generator_V6/README.md#bewertung-in-carpet[Projektanleitung].
 
-== 6. Lokaler Prototyp und REST-Schnittstelle
+== 6. REST-Schnittstelle und Dockerbetrieb
 
-=== 6.1 Konsolenablauf
-
-Der lokale Testlauf in `main.py` führt die wesentlichen Komponenten zusammen:
-
-. Schwierigkeitsprofil auswählen und den Netzplan erzeugen.
-. Optional KI-generierte Vorgangsbezeichnungen anfordern.
-. SVG und strukturierte Aufgabenstellung aus demselben Netzplan erstellen.
-. Musterlösung berechnen.
-. Schülerlösung über einen von drei Modi bereitstellen: manuelle Eingabe, unveränderte Musterlösung als Testeingabe oder Musterlösung mit einem künstlich um eins erhöhten Wert.
-. Schülerwerte einzeln mit der Musterlösung vergleichen und das Ergebnis ausgeben.
-
-Die beiden automatischen Eingabemodi testen den direkten Lösungsvergleich. Die Bearbeitung in Carpet verwendet die beiden beschriebenen Aufgabentypen.
-
-=== 6.2 REST-Schnittstelle
+=== 6.1 ALADIN-Endpunkte
 
 Die Datei `api.py` stellt einen einfachen HTTP-Entwicklungsserver bereit. Die verfügbaren Endpunkte sind:
 
@@ -154,19 +141,17 @@ Die Datei `api.py` stellt einen einfachen HTTP-Entwicklungsserver bereit. Die ve
 |Methode |Pfad |Funktion
 |GET |`/health` |Statusprüfung des Dienstes
 |GET |`/api/v1/profile` |Rückgabe der verfügbaren Schwierigkeitsprofile
-|POST |`/api/v1/netzplaene` |Erzeugung eines Netzplans, optional mit KI-Bezeichnungen
 |POST |`/api/v1/aladin/items` |Erzeugung von Itemdaten und DOT für ALADIN
 |POST |`/api/v1/aladin/grade` |Zeitwertvergleich und Musterlösungsansichten als DOT
-|GET |`/api/v1/netzplan.svg` |Abruf der zuletzt erzeugten SVG-Datei
 |===
 
-Der POST-Endpunkt akzeptiert ein JSON-Objekt mit `schwierigkeitsgrad`, `aufgabentyp`, `ki_bezeichnungen` und `ki_aufgabenstellung`. Bei Typ 2 aktiviert `ki_aufgabenstellung` auch die KI-Bezeichnungen. Fehler der jeweils aktivierten Gemini-Funktion werden als HTTP `502` gemeldet. Die Antwort enthält den strukturierten Netzplan, die Vorgangsbezeichnungen, den Aufgabentext und die URL der SVG-Datei. Der ALADIN-Erzeugungsendpunkt liefert strukturierte Itemdaten mit Musterlösung. Der Bewertungsendpunkt erhält die Zeitwertantwort und liefert Einzelbewertungen sowie Graphviz-DOT für beide Musterlösungsansichten.
+`/api/v1/aladin/items` erhält die Parameter im Objekt `params` und liefert strukturierte Itemdaten, Aufgabenstellung und Musterlösung. Die KI-Optionen sind standardmäßig deaktiviert. `/api/v1/aladin/grade` bewertet die Zeitwerte und liefert DOT für beide Musterlösungsansichten. LOOM rendert die Netzpläne im Browser.
 
 Der Server verwendet `HTTPServer`, verarbeitet Anfragen nacheinander und besitzt keine Authentifizierung. Er ist daher ausschließlich als Entwicklungs- und Integrationsprototyp vorgesehen und nicht für einen öffentlichen Produktivbetrieb geeignet.
 
-=== 6.3 Dockerbetrieb
+=== 6.2 Dockerbetrieb
 
-Der Container basiert auf Python 3.12, installiert Graphviz und die in `requirements.txt` aufgeführten Python-Abhängigkeiten. Die API wird innerhalb des Containers auf Port 8000 gestartet. Docker Compose stellt den Dienst lokal unter `http://localhost:8000` bereit und bindet den Ausgabeordner ein.
+Das Image verwendet Python 3.12 und installiert die Abhängigkeiten aus `requirements.txt`. Docker Compose stellt die API unter `http://localhost:8000` bereit.
 
 Der optionale Gemini-API-Schlüssel wird über die Umgebungsvariable `GEMINI_API_KEY` übergeben. Für lokale Entwicklungsumgebungen kann dafür eine nicht versionierte `.env`-Datei im V6-Projektordner verwendet werden. Ein Beispiel ohne echten Schlüssel liegt in `.env.example`.
 
@@ -188,9 +173,7 @@ Der optionale Gemini-API-Schlüssel wird über die Umgebungsvariable `GEMINI_API
 | `netzplan/ki_aufgabenstellung.py` | KI-Eingaben, Prompts und Aufrufsteuerung
 | `netzplan/ki_validierung.py` | Formale Prüfung der KI-Namen, Fließtexte und Dauerangaben
 | `netzplan/gemini.py` | Gemini-Client und Modellkonfiguration
-| `netzplan/konsole.py` | Eingabe, Testantworten und Ergebnisanzeige
-| `netzplan/netzplan_ausgabe.py` | DOT-Beschreibung und lokale SVG-Ausgabe über Graphviz
-|`main.py` |Lokaler Konsolenablauf und Testmodi
+| `netzplan/dot_beschreibung.py` | DOT-Beschreibungen für LOOM
 |`api.py` |REST-Schnittstelle für die lokale Ausführung und ALADIN
 |`tests/` |Automatisierte Tests der Generierungs-, Bewertungs-, KI- und API-Komponenten
 |`docs/` |Einrichtungs- und technische Ablaufdokumentation
@@ -200,7 +183,7 @@ Der optionale Gemini-API-Schlüssel wird über die Umgebungsvariable `GEMINI_API
 
 Die automatisierten Tests werden mit dem Python-Modul `unittest` ausgeführt. Sie prüfen unter anderem wiederholte Netzplangenerierungen, strukturelle Eigenschaften, Musterlösungswerte, Soll-Ist-Vergleiche, die formale Verarbeitung von KI-Antworten sowie den Aufbau der API-Antworten.
 
-Die KI-Tests verwenden simulierte Antworten und benötigen keinen echten API-Schlüssel. Ein tatsächlicher Gemini-Aufruf muss separat mit einem gültigen Schlüssel und einem verfügbaren API-Kontingent geprüft werden. Die SVG-Tests benötigen Graphviz und einen im `PATH` verfügbaren `dot`-Befehl.
+Die KI-Tests verwenden simulierte Antworten und benötigen keinen echten API-Schlüssel. Ein tatsächlicher Gemini-Aufruf muss separat mit einem gültigen Schlüssel und einem verfügbaren API-Kontingent geprüft werden.
 
 == 9. Aktueller Entwicklungsstand und nächste Schritte
 
@@ -208,13 +191,12 @@ Die KI-Tests verwenden simulierte Antworten und benötigen keinen echten API-Sch
 
 * Zufällige Netzplangenerierung für „Einfach“, „Mittel“ und „Schwer“ mit Collection-Zusammenführung und Strukturerweiterung.
 * Prüfung der wesentlichen strukturellen Gültigkeitsbedingungen.
-* Ableitung der Ebenen und SVG-Ausgabe.
+* Ableitung der Ebenen und DOT-Beschreibungen für LOOM.
 * Strukturierte Aufgabenstellung mit unmittelbaren Vorgängern und Vorgangsdauern.
 * Optionale KI-Vorgangsbezeichnungen bei Typ 1 und KI-Fließtext mit Bezeichnungen bei Typ 2.
 * Berechnung der Musterlösung für FAZ, FEZ, SAZ, SEZ und Gesamtpuffer.
 * Zeitwertvergleich für beide Typen und Folgefehlerbewertung für Typ 1.
 * Kritischer Pfad, grafischer Editor für Typ 2 und Rückmeldung über ALADIN und Carpet.
-* Lokale Konsoleneingabe mit zwei automatischen Testmodi.
 * Einfache REST-Schnittstelle und Docker-Konfiguration.
 
 === 9.2 Noch offen

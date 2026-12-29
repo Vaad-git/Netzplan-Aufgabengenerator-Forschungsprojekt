@@ -1,7 +1,7 @@
 """Verarbeitet die Zeitwerttabelle und erzeugt Bewertungsdaten für ALADIN."""
 
 from .musterloesung import WERTE, folgefehler_bewerten, loesung_vergleichen, musterloesung_berechnen
-from .netzplan_ausgabe import netzplan_dot_beschreibung
+from .dot_beschreibung import netzplan_dot_beschreibung
 
 
 def zeitwert_normalisieren(wert):

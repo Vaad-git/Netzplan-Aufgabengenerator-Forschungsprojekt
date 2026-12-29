@@ -2,8 +2,6 @@
 
 import json
 from http.server import HTTPServer
-from pathlib import Path
-from tempfile import TemporaryDirectory
 import threading
 from types import SimpleNamespace
 from urllib.error import HTTPError
@@ -65,14 +63,7 @@ class HTTPTests(unittest.TestCase):
                     self.assertIn("Gemini", json.load(antwort)["fehler"])
 
             for name, profil in profile.items():
-                with self.subTest(profil=name), TemporaryDirectory() as ordner:
-                    with patch("api.AUSGABE_DATEI", Path(ordner) / "netzplan.svg"):
-                        klassisch = post("/api/v1/netzplaene", {"schwierigkeitsgrad": name})
-                        self.assertEqual(klassisch["schwierigkeitsgrad"], name)
-                        self.assertIn("digraph", klassisch["solutionDotDescription"])
-                        with urlopen(url + klassisch["svg_url"], timeout=5) as response:
-                            self.assertIn(b"<svg", response.read())
-
+                with self.subTest(profil=name):
                     for typ in ("zeitwerte", "graphisch"):
                         self._aufgabe_pruefen(post, name, profil, typ)
         finally:
