@@ -22,11 +22,21 @@ Der KI-Fließtext ist Teil des grafischen Aufgabentyps. Die Folgefehlerbewertung
 ```text
 Netzplan_Generator_V6/
 ├── netzplan/                 # Fachlogik und Ausgabefunktionen
-│   ├── generator.py          # Netzplangenerierung und Validierung
-│   ├── musterloesung.py      # Zeitrechnung und direkter Lösungsvergleich
-│   ├── aufgabenstellung.py   # Strukturierte Aufgabenstellung
-│   ├── ki_aufgabenstellung.py# Gemini-Anbindung und Namensvalidierung
-│   └── netzplan_ausgabe.py   # Graphviz-/SVG-Ausgabe
+│   ├── generator.py            # Zielauswahl, Neustarts, Fallback und Aufbau des fertigen Netzplans
+│   ├── profile.py              # Schwierigkeitsgrade, Suchgrenzen und Parameterprüfung
+│   ├── struktur.py             # Collection-Zusammenführung, Kantenergänzung und Backtracking
+│   ├── graph.py                # Vorgänger, Grade, Ebenen, topologische Sortierung und Redundanzprüfung
+│   ├── validierung.py          # Abschlussprüfung des gesamten Netzplans
+│   ├── vorlagen.py             # Fünf geprüfte Ersatzstrukturen pro Profil
+│   ├── zeitrechnung.py         # Netzstruktur und Vorwärts- und Rückwärtsrechnung mit Zwischenwerten
+│   ├── musterloesung.py        # Musterlösung, Sollvergleich und Folgefehler bei Typ 1
+│   ├── aladin_bewertung.py     # Tabelleneingaben, Zeitwertbewertung und DOT für ALADIN
+│   ├── aufgabenstellung.py     # Strukturierte Texte und grafischer Arbeitsauftrag
+│   ├── ki_aufgabenstellung.py  # KI-Eingaben, Prompts und Aufrufsteuerung
+│   ├── ki_validierung.py       # Formale Prüfung der KI-Namen, Fließtexte und Dauerangaben
+│   ├── gemini.py               # Gemini-Client und Modellkonfiguration
+│   ├── konsole.py              # Eingabe, Testantworten und Ergebnisanzeige
+│   └── netzplan_ausgabe.py     # DOT-Beschreibung und lokale SVG-Ausgabe über Graphviz
 ├── tests/                    # Automatisierte Tests
 ├── docs/                     # Technische Dokumentation und KI-Einrichtung
 ├── ausgaben/                 # Generierte SVG-Datei
@@ -159,8 +169,6 @@ Beide Aufgabentypen verwenden standardmäßig strukturierten Text. `ki_bezeichnu
 Gemini erhält Vorgänge, Dauern, Ebenen und direkte Kanten. Die Antwort liefert je Vorgang einen separaten Namen und nennt im Fließtext bei der ersten Erwähnung nur die Kennung in Klammern, zum Beispiel `Für den Entwurf der Oberfläche (B) sind drei Zeiteinheiten vorgesehen.` Der Generator prüft die Dauern pro Satz in Erwähnungsreihenfolge und erlaubt bei einem einzelnen Vorgang einen eindeutigen Folgesatz im selben Absatz. Die Namen können im Text grammatikalisch angepasst sein. Mehrere unabhängige Startvorgänge werden über verschiedene Absätze verteilt. Texte für schwere Netzpläne haben mindestens drei Absätze. Die Zuordnung ist eine sprachliche Heuristik und kann mehrdeutige freie Formulierungen nicht sicher auflösen. Freie Abhängigkeitssätze können trotz dieser Prüfungen eine Kante mehrdeutig beschreiben oder auslassen. Eine formal ungültige Antwort wird maximal einmal erneut angefordert. Fehlende Konfiguration, Transportfehler und eine erneut ungültige Antwort führen zu HTTP `502` mit einer Fehlermeldung. Bei Typ 2 wird kein Ersatztext ausgegeben.
 
 ### ALADIN und Carpet
-
-Für die spätere Auswahl in Carpet sind `Mittel` und `Schwer` im ALADIN-Workflow `netzplan-item` sowohl in `paramSchema.properties.schwierigkeitsgrad.enum` als auch in der Enum-Liste des Formularfelds zu ergänzen. Bei bestehenden Installationen ist auch der gespeicherte Registry-Eintrag zu aktualisieren. Der Seed wird beim Start nur für fehlende Workflows geladen. Anschließend sollten beide Aufgabentypen mit größeren Tabellen und Graphen in Carpet geprüft werden.
 
 Der ALADIN-Workflow `netzplan-item` verwendet für die neue Auswahl Kompatibilitätsversion 4. In Carpet steht bei Typ 1 der Schalter für KI-Bezeichnungen zur Verfügung. Typ 2 bietet zusätzlich den Fließtext-Schalter. Solange dieser eingeschaltet ist, bleiben die KI-Bezeichnungen aktiv. Die bestehende LOOM-Textanzeige erhält Zeilenumbrüche und passt die Höhe an.
 

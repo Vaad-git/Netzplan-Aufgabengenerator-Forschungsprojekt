@@ -59,9 +59,7 @@ Dieser Schritt wird wiederholt, bis alle Vorgänge zu einer gemeinsamen Collecti
 
 === 3.2 Strukturerweiterung
 
-Nach der Erzeugung der Grundstruktur prüft der Generator, ob die zufällig bestimmten Zielzahlen für Verzweigungen und Zusammenführungen bereits erreicht sind. Falls erforderlich, werden weitere Kanten ergänzt. Eine zusätzliche Kante muss die Anzahl der Verzweigungen oder Zusammenführungen erhöhen, darf die Grenzwerte für unmittelbare Vorgänger und Nachfolger nicht überschreiten und muss der topologischen Rangfolge entsprechen.
-
-Die Strukturerweiterung verhindert identische doppelte Kanten. Eine vollständige Prüfung auf transitive Redundanz – also auf eine direkte Kante, deren Beziehung bereits durch einen anderen gerichteten Pfad abgebildet wird – ist derzeit nicht implementiert. Diese Einschränkung ist für die aktuelle Prototypstufe dokumentiert und bleibt ein möglicher späterer Verbesserungsbereich.
+Die Grundstruktur darf vorübergehend mehr Starts und Enden als vorgesehen enthalten. Jede Ergänzung muss mindestens einem der vier Ziele näherkommen. Die Suche prüft die topologische Richtung und die Gradgrenzen. Sie verwirft Kanten, die einen alternativen gerichteten Pfad zu einer neuen oder bereits vorhandenen Kante schaffen. Bei einer Sackgasse nimmt sie die letzte Entscheidung zurück.
 
 === 3.3 Ebenen und Validierung
 
@@ -70,13 +68,13 @@ Die Ebenen werden nach Abschluss der Kantenbildung anhand des längsten Weges be
 * keine doppelten Kanten, Selbstkanten oder ungültigen Vorgangsreferenzen,
 * Einhaltung der maximalen Anzahl unmittelbarer Vorgänger und Nachfolger,
 * Übereinstimmung der tatsächlichen Start-, End-, Verzweigungs- und Zusammenführungszahlen mit den gewählten Zielwerten,
-* Ausschluss gerichteter Kreisläufe,
+* Ausschluss gerichteter Kreisläufe und transitiv redundanter Kanten,
 * Erreichbarkeit aller Vorgänge von mindestens einem Startvorgang,
 * Erreichbarkeit mindestens eines Endvorgangs von jedem Vorgang,
 * Zusammenhang des ungerichtet betrachteten Netzplans,
 * vollständige und eindeutige Zuordnung der Vorgänge zu Ebenen.
 
-Die Generierung verwendet bis zu 200 Versuche. Nicht erfolgreiche Parameterkombinationen oder Strukturen werden verworfen. Pro Versuch untersucht jede Backtracking-Phase höchstens 256 unterschiedliche Zwischenstände. Bei je einem Start und Ende ergibt sich die Grundstruktur direkt als Kette in der zufälligen Rangfolge. Wenn innerhalb der Versuche kein gültiger Netzplan entsteht, wird ein Fehler gemeldet.
+Beide Suchphasen haben je Anlauf ein Budget von 256 Suchstellungen. Neustarts behalten die gezogenen Ziele bei. Nach 1.000 erfolglosen Anläufen oder zwei Sekunden Suchzeit wählt V6 zufällig eine von fünf Vorlagen des Schwierigkeitsgrads und übernimmt deren Strukturwerte. Für beide Wege folgen die vollständige Strukturprüfung und eine neue Dauervergabe.
 
 == 4. Aufgabenstellung und Vorgangsbezeichnungen
 
@@ -177,11 +175,21 @@ Der optionale Gemini-API-Schlüssel wird über die Umgebungsvariable `GEMINI_API
 [cols="2,5",options="header"]
 |===
 |Datei / Verzeichnis |Verantwortlichkeit
-|`netzplan/generator.py` |Schwierigkeitsprofile, Netzplangenerierung, Strukturaufbau und Validierung
-|`netzplan/ki_aufgabenstellung.py` |Datenaufbereitung, Gemini-Aufruf und Validierung der Vorgangsbezeichnungen
-|`netzplan/aufgabenstellung.py` |Erzeugung der strukturierten Aufgabenstellung
-|`netzplan/netzplan_ausgabe.py` |Erzeugung der SVG-Darstellung mit Graphviz
-|`netzplan/musterloesung.py` |Musterlösung, direkter Zeitwertvergleich und Folgefehlerbewertung für Typ 1
+| `netzplan/generator.py` | Zielauswahl, Neustarts, Fallback und Aufbau des fertigen Netzplans
+| `netzplan/profile.py` | Schwierigkeitsgrade, Suchgrenzen und Parameterprüfung
+| `netzplan/struktur.py` | Collection-Zusammenführung, Kantenergänzung und Backtracking
+| `netzplan/graph.py` | Vorgänger, Grade, Ebenen, topologische Sortierung und Redundanzprüfung
+| `netzplan/validierung.py` | Abschlussprüfung des gesamten Netzplans
+| `netzplan/vorlagen.py` | Fünf geprüfte Ersatzstrukturen pro Profil
+| `netzplan/zeitrechnung.py` | Netzstruktur und Vorwärts- und Rückwärtsrechnung mit Zwischenwerten
+| `netzplan/musterloesung.py` | Musterlösung, Sollvergleich und Folgefehler bei Typ 1
+| `netzplan/aladin_bewertung.py` | Tabelleneingaben, Zeitwertbewertung und DOT für ALADIN
+| `netzplan/aufgabenstellung.py` | Strukturierte Texte und grafischer Arbeitsauftrag
+| `netzplan/ki_aufgabenstellung.py` | KI-Eingaben, Prompts und Aufrufsteuerung
+| `netzplan/ki_validierung.py` | Formale Prüfung der KI-Namen, Fließtexte und Dauerangaben
+| `netzplan/gemini.py` | Gemini-Client und Modellkonfiguration
+| `netzplan/konsole.py` | Eingabe, Testantworten und Ergebnisanzeige
+| `netzplan/netzplan_ausgabe.py` | DOT-Beschreibung und lokale SVG-Ausgabe über Graphviz
 |`main.py` |Lokaler Konsolenablauf und Testmodi
 |`api.py` |REST-Schnittstelle für die lokale Ausführung und ALADIN
 |`tests/` |Automatisierte Tests der Generierungs-, Bewertungs-, KI- und API-Komponenten
@@ -213,9 +221,7 @@ Die KI-Tests verwenden simulierte Antworten und benötigen keinen echten API-Sch
 
 * Fachliche Prüfung von KI-Fließtexten mit größeren Netzplänen und mehreren Absätzen im Carpet-Ablauf.
 * Benutzerdefinierte Schwierigkeitsprofile mit voneinander abhängigen, umsetzbaren Parameterbereichen.
-* Freischaltung von „Mittel“ und „Schwer“ im ALADIN-Workflow und Oberflächentest für beide Aufgabentypen.
 * Zusätzliche Anordnungsbeziehungen.
-* Prüfung und gegebenenfalls Vermeidung transitiver Redundanzen.
 * Weitere Ende-zu-Ende-Erprobung der lokalen ALADIN-Integration.
 
 == 10. Begriffserläuterungen

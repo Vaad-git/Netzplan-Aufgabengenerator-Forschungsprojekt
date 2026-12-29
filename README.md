@@ -35,6 +35,6 @@ Die Generator-API ist anschließend unter http://127.0.0.1:8000/health erreichba
 - [Projektkonzept V6](konzept-netzplangenerator-v6.adoc) mit fachlichem Modell, Umsetzung und offenen Punkten
 - [Technische Ablaufübersicht](Netzplan_Generator_V6/docs/Netzplan_Generator_V6_Ablaufuebersicht.adoc)
 - [Gemini-Einrichtung](Netzplan_Generator_V6/docs/KI_SETUP.md)
-- [Historische Stände und frühere Prototypen](old/)
+- [V5-Archiv](old/) · [V3 und V4 in der Git-Historie](https://github.com/Vaad-git/Netzplan-Aufgabengenerator-Forschungsprojekt/tree/0729463596733e29726bdd300d18b15e450a1eb8/old)
 
 Die lokale Datei .env und erzeugte SVG-Dateien sind vom Git-Stand ausgeschlossen.

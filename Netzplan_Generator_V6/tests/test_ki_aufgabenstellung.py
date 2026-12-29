@@ -8,11 +8,10 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
+from netzplan.ki_validierung import _bezeichnungen_validieren, _fliesstext_validieren
 from netzplan.ki_aufgabenstellung import (
     _netzplan_fuer_ki_aufbereiten,
-    _fliesstext_validieren,
     aufgabenstellung_mit_ki_generieren,
-    _bezeichnungen_validieren,
     bezeichnungen_mit_ki_generieren,
 )
 

@@ -17,15 +17,26 @@ Die technische Dokumentation beschreibt den aktuellen Codezustand. Nicht impleme
 Netzplan_Generator_V6/
 |-- netzplan/
 |   |-- generator.py
+|   |-- profile.py
+|   |-- struktur.py
+|   |-- graph.py
+|   |-- validierung.py
+|   |-- vorlagen.py
+|   |-- zeitrechnung.py
 |   |-- musterloesung.py
+|   |-- aladin_bewertung.py
 |   |-- aufgabenstellung.py
 |   |-- ki_aufgabenstellung.py
+|   |-- ki_validierung.py
+|   |-- gemini.py
+|   |-- konsole.py
 |   `-- netzplan_ausgabe.py
 |-- tests/
 |   |-- test_generator.py
 |   |-- test_musterloesung.py
 |   |-- test_ki_aufgabenstellung.py
-|   `-- test_api.py
+|   |-- test_api.py
+|   `-- test_http.py
 |-- docs/
 |   |-- KI_SETUP.md
 |   `-- Netzplan_Generator_V6_Ablaufuebersicht.adoc
@@ -43,15 +54,31 @@ Netzplan_Generator_V6/
 [cols="1,3",options="header"]
 |===
 | Modul | Aufgabe
-| `netzplan/generator.py` | Schwierigkeitsprofile, zufällige Netzstruktur, Ebenen und Validierung
-| `netzplan/ki_aufgabenstellung.py` | Aufbereitung der Netzplandaten, Gemini-Anfrage und Validierung der Bezeichnungen und des Fließtexts
-| `netzplan/aufgabenstellung.py` | Erzeugung einer strukturierten Aufgabenstellung mit Vorgängen, Dauern und direkten Abhängigkeiten
-| `netzplan/musterloesung.py` | Vorwärts- und Rückwärtsrechnung sowie direkter Soll-Ist-Vergleich
-| `netzplan/netzplan_ausgabe.py` | Erzeugung der SVG-Grafik mit Graphviz
+| `netzplan/generator.py` | Zielauswahl, Neustarts, Fallback und Aufbau des fertigen Netzplans
+| `netzplan/profile.py` | Schwierigkeitsgrade, Suchgrenzen und Parameterprüfung
+| `netzplan/struktur.py` | Collection-Zusammenführung, Kantenergänzung und Backtracking
+| `netzplan/graph.py` | Vorgänger, Grade, Ebenen, topologische Sortierung und Redundanzprüfung
+| `netzplan/validierung.py` | Abschlussprüfung des gesamten Netzplans
+| `netzplan/vorlagen.py` | Fünf geprüfte Ersatzstrukturen pro Profil
+| `netzplan/zeitrechnung.py` | Netzstruktur und Vorwärts- und Rückwärtsrechnung mit Zwischenwerten
+| `netzplan/musterloesung.py` | Musterlösung, Sollvergleich und Folgefehler bei Typ 1
+| `netzplan/aladin_bewertung.py` | Tabelleneingaben, Zeitwertbewertung und DOT für ALADIN
+| `netzplan/aufgabenstellung.py` | Strukturierte Texte und grafischer Arbeitsauftrag
+| `netzplan/ki_aufgabenstellung.py` | KI-Eingaben, Prompts und Aufrufsteuerung
+| `netzplan/ki_validierung.py` | Formale Prüfung der KI-Namen, Fließtexte und Dauerangaben
+| `netzplan/gemini.py` | Gemini-Client und Modellkonfiguration
+| `netzplan/konsole.py` | Eingabe, Testantworten und Ergebnisanzeige
+| `netzplan/netzplan_ausgabe.py` | DOT-Beschreibung und lokale SVG-Ausgabe über Graphviz
 | `main.py` | Lokaler Konsolenablauf einschließlich Eingabe- und Testmodi
 | `api.py` | REST-Endpunkte zur Erzeugung eines Netzplans und einer Aufgabenstellung
 | `tests/` | Automatisierte Tests der Fachlogik und des API-Antwortaufbaus
 |===
+
+=== Zusammenspiel der Module
+
+`main.py` und `api.py` starten die Generierung mit `netzplan_generieren()`. Der Generator zieht die Zielwerte aus `profile.py` und ruft die beiden Suchphasen in `struktur.py` auf. `graph.py` liefert die gemeinsamen Graphoperationen für Suche, Validierung und Zeitrechnung. Nach der Prüfung durch `validierung.py` folgen Dauervergabe und Aufgabenstellung.
+
+`ki_aufgabenstellung.py` nutzt `gemini.py` für die Anfrage und `ki_validierung.py` für die Antwortprüfung. Für die Bewertung liest `aladin_bewertung.py` die Tabelle ein. `musterloesung.py` verwendet dieselbe Zeitrechnung für die Referenz und die Folgefehlerprüfung. Die HTTP-Integrationstests liegen in `tests/test_http.py`, die direkten Antworttests in `tests/test_api.py`.
 
 == 3. Datenmodell des Netzplans
 
@@ -268,11 +295,8 @@ Graphviz wird lokal als Systemprogramm benötigt. Im Docker-Image wird Graphviz 
 
 == 11. Bekannte Einschränkungen und offene Erweiterungen
 
-* Benutzerdefinierte Profile sind offen. Die drei festen Profile stehen an der API bereit. Für die spätere Auswahl in Carpet müssen die Enum-Werte im ALADIN-Workflow-Seed und in aktiven Registry-Einträgen ergänzt werden.
+* Benutzerdefinierte Profile sind offen. Die drei festen Profile stehen an der API bereit.
 * Es werden ausschließlich Ende-Anfang-Beziehungen verwendet.
 * Für Typ 2 gibt es keine Folgefehlerbewertung.
-* Eine freie Projektgeschichte als zweite Aufgabenstellungsvariante fehlt.
 * Die REST-Schnittstelle besitzt keine Authentifizierung.
 * Die KI-Funktionen benötigen eine Internetverbindung und einen Gemini-API-Schlüssel. Im kostenlosen API-Tarif können Eingaben zur Produktverbesserung verwendet werden; vertrauliche oder personenbezogene Daten sind daher nicht zu übermitteln.
-
-Offen bleibt insbesondere die Projekttext-Variante der Aufgabenstellung.

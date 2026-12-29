@@ -11,13 +11,11 @@ from netzplan.generator import (
     VORLAGEN,
     SCHWIERIGKEITSPROFILE,
     _netzplan_mit_zielwerten,
-    erzeugt_redundanz,
-    erreichbarkeit_berechnen,
-    grade_berechnen,
     netzplan_generieren,
-    netzplan_validieren,
-    parameter_sind_moeglich,
 )
+from netzplan.graph import erzeugt_redundanz, erreichbarkeit_berechnen, grade_berechnen
+from netzplan.profile import parameter_sind_moeglich
+from netzplan.validierung import netzplan_validieren
 from netzplan.musterloesung import WERTE, musterloesung_berechnen
 from netzplan.netzplan_ausgabe import netzplan_ausgeben
 
