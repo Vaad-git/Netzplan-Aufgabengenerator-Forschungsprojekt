@@ -86,7 +86,7 @@ class APIAntwortTests(unittest.TestCase):
         self.assertNotIn("svg_url", stimuli["netzplan"])
         self.assertIn('"A" -> "B"', stimuli["netzplan"]["dotDescription"])
         self.assertEqual(stimuli["netzplan"]["aufgabenstellung"], "Aufgabentext")
-        self.assertEqual(len(stimuli["answerTable"]["rows"]), 8)
+        self.assertEqual([row["name"] for row in stimuli["answerTable"]["rows"]], ["A", "B"])
         self.assertEqual(antwort["solutions"]["referenceSolution"], muster_mock.return_value)
         generator_mock.assert_called_once_with("Einfach")
         aufgabe_mock.assert_called_once_with(self.plan, {})
@@ -329,7 +329,10 @@ class APIAntwortTests(unittest.TestCase):
                             self.assertEqual(netzplan["aufgabenstellung"].count("\n\nAufgabe:\n"), 1)
                             self.assertIn("\n\nFür die", netzplan["aufgabenstellung"])
                         tabelle = item["stimuli"]["answerTable"]
-                        self.assertEqual(len(tabelle["rows"]), profil["vorgangszahl"][1])
+                        erwartete_zeilen = (
+                            profil["vorgangszahl"][1] if typ == "graphisch" else len(netzplan["vorgaenge"])
+                        )
+                        self.assertEqual(len(tabelle["rows"]), erwartete_zeilen)
                         self.assertEqual(
                             {row["name"] for row in tabelle["rows"] if row["name"]},
                             set(netzplan["vorgaenge"]),

@@ -80,21 +80,19 @@ V6 bietet drei feste Schwierigkeitsprofile.
 |Maximale direkte Nachfolger |3 |3 |4
 |===
 
-Die konkreten Zielwerte werden je Generierungsversuch zufällig aus dem Profil gewählt. `parameter_sind_moeglich()` prüft vorab grundlegende mathematische Bedingungen für die Kombination aus Vorgangszahl, Start-/Endzahlen, Verzweigungen, Zusammenführungen und Gradgrenzen. Dazu gehören die verfügbare Zahl von Vorgängen für die jeweiligen Rollen sowie die Mindestkantenzahl für ein zusammenhängendes Netz.
+Die konkreten Zielwerte werden einmal pro Aufgabe zufällig aus dem Profil gewählt und bleiben bei Neustarts erhalten. `parameter_sind_moeglich()` prüft vorab grundlegende mathematische Bedingungen für die Kombination aus Vorgangszahl, Start-/Endzahlen, Verzweigungen, Zusammenführungen und Gradgrenzen. Dazu gehören die verfügbare Zahl von Vorgängen für die jeweiligen Rollen sowie die Mindestkantenzahl für ein zusammenhängendes Netz.
 
 === 4.2 Aufbau der Grundstruktur
 
-`collections_zusammenfuehren()` startet mit einer Collection je Vorgang. In jedem Schritt werden zwei unterschiedliche Collections durch eine gerichtete Kante verbunden und anschließend vereinigt. Die Funktion führt rekursive Suche mit Backtracking aus, wenn eine Auswahl später zu keiner vollständigen Verbindung führt. Bei erfolgreichem Abschluss besteht die Grundstruktur aus genau `Anzahl Vorgänge - 1` Kanten. Bei genau einem Start und einem Ende ist die Grundstruktur eine Kette in der zufällig gewählten Rangfolge.
-
-Die topologische Rangfolge bestimmt die zulässige Kantenrichtung. Sie verhindert, dass die Grundstruktur gerichtete Kreisläufe erzeugt. Die Schrittarten `BEIDE`, `NUR_START`, `NUR_ENDE` und `KEINES` steuern, ob eine Verbindung zugleich Start- und/oder Endvorgänge auflöst.
+`collections_zusammenfuehren()` startet mit einer Collection je Vorgang. In jedem Schritt werden zwei unterschiedliche Collections durch eine gerichtete Kante verbunden und anschließend vereinigt. Die Funktion führt rekursive Suche mit Backtracking aus, wenn eine Auswahl später zu keiner vollständigen Verbindung führt. Bei erfolgreichem Abschluss besteht die Grundstruktur aus genau `Anzahl Vorgänge - 1` Kanten. Die Grundstruktur darf mehr Starts und Enden als der fertige Netzplan enthalten. Die zufällige Auswahl bevorzugt leicht Vorgänge mit wenigen direkten Verbindungen. Die topologische Rangfolge verhindert gerichtete Kreisläufe.
 
 === 4.3 Strukturerweiterung
 
-`struktur_ergaenzen()` fügt zusätzliche Kanten hinzu, sofern die Grundstruktur die vorgegebenen Zielzahlen für Verzweigungen und Zusammenführungen noch nicht erreicht. Als Verzweigung gilt ein Vorgang mit mindestens zwei direkten Nachfolgern. Als Zusammenführung gilt ein Vorgang mit mindestens zwei direkten Vorgängern.
+`struktur_ergaenzen()` ergänzt Kanten, bis die Zielzahlen für Starts, Enden, Verzweigungen und Zusammenführungen gleichzeitig erreicht sind. Eine Verzweigung hat mindestens zwei direkte Nachfolger, eine Zusammenführung mindestens zwei direkte Vorgänger. Eine neue Kante darf einen bisherigen Start oder ein bisheriges Ende auflösen, solange die Zielzahlen erreichbar bleiben.
 
-Die Suche berücksichtigt ausgewählte Start- und Endvorgänge, die topologische Richtung, bereits vorhandene identische Kanten, maximale Vorgänger- und Nachfolgerzahlen sowie die exakten Zielzahlen. Ist keine passende Erweiterung möglich, wird der Generierungsversuch verworfen.
+`erreichbarkeit_berechnen()` bestimmt die erreichbaren Ziele in umgekehrter topologischer Reihenfolge. `erzeugt_redundanz()` verwirft eine Zusatzkante, wenn ihr Ziel bereits erreichbar ist oder sie einen alternativen Pfad für eine bestehende Kante erzeugt. Beispielsweise macht `B → C` bei den vorhandenen Kanten `A → B`, `C → D` und `A → D` die Kante `A → D` redundant.
 
-Die Strukturerweiterung prüft derzeit keine transitive Redundanz. Eine zusätzliche Kante kann daher eine bereits über einen anderen gerichteten Pfad bestehende Abhängigkeit nochmals direkt abbilden. Diese Einschränkung ist bekannt und noch nicht behoben.
+Die Suche bevorzugt Kanten, die mehrere offene Ziele erfüllen. Bei einer Sackgasse nimmt sie die letzte Kante zurück und prüft andere Kandidaten. Dabei gelten weiterhin die Gradgrenzen und die topologische Reihenfolge.
 
 === 4.4 Ebenen und Validierung
 
@@ -102,7 +100,8 @@ Die Strukturerweiterung prüft derzeit keine transitive Redundanz. Eine zusätzl
 
 `netzplan_validieren()` prüft unter anderem:
 
-* eindeutige Kanten und gültige Vorgangsreferenzen,
+* Vorgangs- und Kantenzahl, eindeutige Kanten und gültige Vorgangsreferenzen,
+* Freiheit von transitiver Redundanz für jede Kante des fertigen Netzplans,
 * Übereinstimmung der gespeicherten Start- und Endvorgänge mit der Kantenstruktur,
 * maximale direkte Vorgänger- und Nachfolgerzahlen,
 * Zielzahlen für Start-/Endvorgänge, Verzweigungen und Zusammenführungen,
@@ -110,11 +109,13 @@ Die Strukturerweiterung prüft derzeit keine transitive Redundanz. Eine zusätzl
 * Erreichbarkeit aller Vorgänge von einem Startvorgang und Erreichbarkeit eines Endvorgangs,
 * ungerichtete Verbindung des gesamten Netzes sowie vollständige Ebenenzuordnung.
 
-Die Validierung entfernt oder repariert keine Kanten. Ein ungültiger Kandidat führt zum Abbruch des jeweiligen Generierungsversuchs.
+Die Validierung entfernt oder repariert keine Kanten. Bei einer verletzten Strukturregel meldet die Validierung einen Fehler.
 
 === 4.5 Hauptablauf
 
-`netzplan_generieren()` steuert die Generierung. Die Funktion prüft das Profil, erzeugt zufällige Parameter, versucht bis zu 200 Netzstrukturen, baut die Grundstruktur, ergänzt erforderliche Kanten, berechnet die Ebenen und Dauern, stellt das Ergebnis-Dictionary zusammen und validiert den fertigen Netzplan. Je Anlauf prüfen die beiden Backtracking-Phasen höchstens 256 unterschiedliche Zwischenstände. Bei erschöpftem Budget wird ein neuer Anlauf gewählt. Der erste gültige Netzplan wird zurückgegeben.
+`netzplan_generieren()` zieht die Zielwerte und übergibt sie an `_netzplan_mit_zielwerten()`. Beide Suchphasen untersuchen je Anlauf höchstens 256 Suchstellungen. Bei erschöpftem Budget beginnt ein neuer Anlauf mit einer zufälligen Rangfolge und neuer Grundstruktur. Wenn nach 1.000 Anläufen oder zwei Sekunden Suchzeit keine Lösung vorliegt, wählt `_netzplan_aus_vorlage()` zufällig eine der fünf Vorlagen des gewählten Profils. Der Generator protokolliert den Auslöser, das Profil und die Vorlagennummer. Ein einzelner fehlgeschlagener Anlauf löst die Rückfalllösung nicht aus.
+
+`netzplan/vorlagen.py` enthält nur die topologische Reihenfolge der Kennungen und die gerichteten Kanten. Die ersten n − 1 Kanten bilden die Grundstruktur. V6 ermittelt die Zielwerte aus der ausgewählten Vorlage und prüft die Profilgrenzen. `_netzplan_erstellen()` erzeugt für beide Wege einen eigenen Netzplan, berechnet die Ebenen, validiert die Struktur und zieht anschließend die Dauern. Aufgabenstellung, Musterlösung und Bewertung folgen dem üblichen Ablauf.
 
 == 5. Aufgabenstellung und KI-Vorgangsbezeichnungen
 
@@ -269,7 +270,6 @@ Graphviz wird lokal als Systemprogramm benötigt. Im Docker-Image wird Graphviz 
 
 * Benutzerdefinierte Profile sind offen. Die drei festen Profile stehen an der API bereit. Für die spätere Auswahl in Carpet müssen die Enum-Werte im ALADIN-Workflow-Seed und in aktiven Registry-Einträgen ergänzt werden.
 * Es werden ausschließlich Ende-Anfang-Beziehungen verwendet.
-* Eine Prüfung auf transitive Redundanz ist nicht implementiert.
 * Für Typ 2 gibt es keine Folgefehlerbewertung.
 * Eine freie Projektgeschichte als zweite Aufgabenstellungsvariante fehlt.
 * Die REST-Schnittstelle besitzt keine Authentifizierung.

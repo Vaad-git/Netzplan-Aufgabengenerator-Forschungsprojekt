@@ -6,7 +6,7 @@ V6 ist ein Entwicklungsprototyp zur zufälligen Erzeugung gerichteter, kreislauf
 
 - Zufällige Netzpläne auf Grundlage vordefinierter Schwierigkeitsprofile
 - Zusammenhängende Grundstruktur durch schrittweise Collection-Zusammenführung
-- Ergänzung notwendiger Verzweigungen und Zusammenführungen
+- Ergänzung von Kanten ohne transitive Redundanz
 - Validierung der erzeugten Netzstruktur
 - SVG-Ausgabe mit Graphviz
 - Strukturierte Aufgabenstellung mit Vorgangsdauern und direkten Abhängigkeiten
@@ -77,7 +77,17 @@ Der lokale Konsolentest für Typ 1 verwendet bei fehlendem API-Schlüssel die te
 | Maximale direkte Vorgänger | 3 | 3 | 4 |
 | Maximale direkte Nachfolger | 3 | 3 | 4 |
 
-Eine Verzweigung ist ein Vorgang mit mindestens zwei direkten Nachfolgern. Eine Zusammenführung ist ein Vorgang mit mindestens zwei direkten Vorgängern. Der Generator prüft die gemeinsam gewählten Zielwerte und verwirft ungeeignete Anläufe. In der HTTP-API ist `Einfach` der Standardwert.
+Eine Verzweigung ist ein Vorgang mit mindestens zwei direkten Nachfolgern. Eine Zusammenführung ist ein Vorgang mit mindestens zwei direkten Vorgängern. In der HTTP-API ist `Einfach` der Standardwert.
+
+### Aufbau des Netzplans
+
+V6 wählt die Vorgangszahl, die Anzahl der Starts und Enden sowie die zulässigen Zielzahlen für Verzweigungen und Zusammenführungen einmal pro Aufgabe. Die Grundstruktur verbindet die Collections mit jeweils einer Kante. Sie darf vorübergehend mehr Starts und Enden als vorgesehen haben. Eine Zusatzkante kann einem bisherigen Start einen Vorgänger oder einem bisherigen Ende einen Nachfolger geben.
+
+V6 verwirft eine Zusatzkante, wenn zwischen ihren Endpunkten bereits ein gerichteter Pfad besteht oder wenn durch sie eine vorhandene Kante über einen Umweg erreichbar wird. Bei einer Sackgasse nimmt die Suche Kanten zurück und probiert Alternativen. Ein Neustart verwendet eine neue Grundstruktur mit denselben Zielwerten.
+
+Je Anlauf sind beide Suchphasen auf jeweils 256 Suchstellungen begrenzt. Vor der Rückgabe prüft V6 den gesamten Netzplan auf Zusammenhang, Kreisläufe, Strukturziele, Gradgrenzen und transitive Redundanz.
+
+**Rückfalllösung.** Erst wenn die Suche nach 1.000 Anläufen oder zwei Sekunden ohne Ergebnis endet, wählt V6 zufällig eine von fünf Strukturvorlagen des gewählten Profils. Die tatsächlichen Strukturwerte der Vorlage ersetzen dann die ursprünglich gezogenen Zielwerte. V6 protokolliert den Grund, das Profil und die Vorlagennummer. Nach der Prüfung zieht V6 neue Dauern und verarbeitet die Aufgabe wie gewohnt weiter. Ungültige Eingaben und andere Fehler werden weitergegeben.
 
 ## Lokaler Konsolentest
 
@@ -156,7 +166,7 @@ Der ALADIN-Workflow `netzplan-item` verwendet für die neue Auswahl Kompatibilit
 
 `POST /api/v1/aladin/items` akzeptiert `schwierigkeitsgrad`, `ki_bezeichnungen`, `aufgabentyp` und `ki_aufgabenstellung` in einem `params`-Objekt. `aufgabentyp` ist `zeitwerte` (Typ 1, Standard) oder `graphisch` (Typ 2). Die Antwort liefert `stimuli.netzplan` mit Aufgabenstellung, Vorgängen, Kanten und einer Graphviz-DOT-Beschreibung, `stimuli.answerTable` für die Zeitwerteingabe und `solutions.referenceSolution` mit der berechneten Musterlösung.
 
-Die Antworttabelle enthält 8, 12 oder 16 Zeilen entsprechend der Profilobergrenze. Nicht belegte Zeilen kommen wie bisher als leere Reservezeilen mit eindeutiger `rowKey`. Unbenutzte Zeilen werden bei der Zeitwertbewertung übersprungen. Eingaben darin werden als zusätzliche Zeilen erkannt.
+Die Antworttabelle für Typ 1 enthält genau eine Zeile pro Vorgang. In Typ 2 zeigt der Editor die vom Lernenden angelegten Vorgänge.
 
 In Carpet zeigt Typ 1 den vorgegebenen Netzplan. Die Lernenden tragen ihre Zeitwerte in einer Tabelle ein und fügen beliebig viele Zeilen `Von → Nach` für kritische Kanten hinzu. Typ 2 öffnet einen grafischen Editor. Vorgänge, Dauern und Zeitwerte können im Editor oder in der gekoppelten Tabelle bearbeitet werden. Die Lernenden zeichnen gerichtete Verbindungen und markieren kritische Kanten im Editor.
 
@@ -222,7 +232,5 @@ Falls V5 mit einem eigenen Compose-Projektnamen gestartet wurde, diesen anstelle
 
 - Benutzerdefinierte Schwierigkeitsprofile sind eine spätere Erweiterung.
 - Es werden ausschließlich Ende-Anfang-Abhängigkeiten verwendet.
-- Die Strukturerweiterung verhindert doppelte identische Kanten, prüft aber keine transitive Redundanz.
-- Die Zielzahlen für Verzweigungen und Zusammenführungen werden exakt eingehalten. Je Anlauf sind die Suchphasen auf je 256 untersuchte Zwischenstände begrenzt. Nach 200 erfolglosen Anläufen meldet die API einen Generierungsfehler.
 - Typ 2 und der lokale Konsolentest verwenden den direkten Sollvergleich ohne Teilpunkte für Folgefehler.
 - Die KI-Ausgabe wird formal validiert. Auch ein formal gültiger Text kann Abhängigkeiten auslassen oder falsch beschreiben. Die fachliche Prüfung der freien Formulierungen bleibt erforderlich.

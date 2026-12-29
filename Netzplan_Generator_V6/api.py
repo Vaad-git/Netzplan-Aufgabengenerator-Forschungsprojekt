@@ -113,10 +113,11 @@ def aladin_item_antwort_erstellen(params):
         netzplan, musterloesung=musterloesung
     )
     tabellenzeilen = []
-    # Leere Reservezeilen bleiben bis zur Obergrenze des Profils erhalten.
-    profil = SCHWIERIGKEITSPROFILE[netzplan["schwierigkeitsgrad"]]
-    for index in range(profil["vorgangszahl"][1]):
-        name = chr(ord("A") + index)
+    zeilennamen = sorted(netzplan["vorgaenge"])
+    if netzplan["aufgabentyp"] == "graphisch":
+        profil = SCHWIERIGKEITSPROFILE[netzplan["schwierigkeitsgrad"]]
+        zeilennamen = [chr(ord("A") + index) for index in range(profil["vorgangszahl"][1])]
+    for name in zeilennamen:
         vorgang = netzplan["vorgaenge"].get(name)
         tabellenzeilen.append(
             {
