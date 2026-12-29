@@ -1,9 +1,7 @@
-"""Erstellt eine SVG-Grafik mit dem Graphviz-Programm 'dot'."""
+"""Erstellt die DOT-Beschreibungen für die Darstellung in LOOM."""
 
 from html import escape as html_escape
 import json
-from pathlib import Path
-import subprocess
 
 
 def netzplan_dot_beschreibung(netzplan, bezeichnungen=None, musterloesung=None, vergleich=None):
@@ -122,34 +120,3 @@ def netzplan_dot_beschreibung(netzplan, bezeichnungen=None, musterloesung=None, 
 
     zeilen.append("}")
     return "\n".join(zeilen)
-
-
-def netzplan_ausgeben(
-    netzplan,
-    dateiname="ausgaben/netzplan.svg",
-    bezeichnungen=None,
-    musterloesung=None,
-):
-    """Schreibt die DOT-Beschreibung und laesst Graphviz die SVG erzeugen."""
-
-    dot_text = netzplan_dot_beschreibung(
-        netzplan,
-        bezeichnungen=bezeichnungen,
-        musterloesung=musterloesung,
-    )
-    ziel = Path(dateiname)
-
-    # Relative Ausgabepfade beziehen sich auf den V6-Projektordner.
-    if not ziel.is_absolute():
-        projektordner = Path(__file__).resolve().parent.parent
-        ziel = projektordner / ziel
-
-    ziel.parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run(
-        ["dot", "-Tsvg", "-o", str(ziel)],
-        input=dot_text,
-        text=True,
-        check=True,
-        capture_output=True,
-    )
-    return ziel

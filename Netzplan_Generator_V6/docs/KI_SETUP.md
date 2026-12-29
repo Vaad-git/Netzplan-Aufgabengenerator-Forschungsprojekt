@@ -14,7 +14,7 @@ Für den kostenlosen Einstieg ist kein Wechsel auf einen kostenpflichtigen Tarif
 
 ## 2. Modell und kostenloser Tarif
 
-Das Projekt verwendet standardmäßig das Modell `gemini-3.5-flash-lite`. Es ist auf niedrige Latenz und kosteneffiziente Textverarbeitung ausgelegt. Google weist für dieses Modell im kostenlosen API-Tarif kostenlose Ein- und Ausgabetokens aus; die Nutzung bleibt durch modell- und kontingentabhängige Ratenlimits begrenzt. Die Modellkonstante befindet sich in `netzplan/ki_aufgabenstellung.py` unter `GEMINI_MODELL`.
+Das Projekt verwendet standardmäßig das Modell `gemini-3.5-flash-lite`. Es ist auf niedrige Latenz und kosteneffiziente Textverarbeitung ausgelegt. Google weist für dieses Modell im kostenlosen API-Tarif kostenlose Ein- und Ausgabetokens aus; die Nutzung bleibt durch modell- und kontingentabhängige Ratenlimits begrenzt. Die Modellkonstante befindet sich in `netzplan/gemini.py` unter `GEMINI_MODELL`.
 
 Google kann Modellverfügbarkeit, kostenlose Kontingente und Ratenlimits ändern. Vor einer Änderung des Modellnamens oder bei Fehlermeldungen sind die aktuellen Angaben zu prüfen:
 
@@ -54,65 +54,42 @@ docker compose up --build -d
 docker compose ps
 ```
 
-Der Container installiert Graphviz und die Python-Abhängigkeiten aus `requirements.txt`. Die API wird auf Port 8000 gestartet. Die lokale Erreichbarkeit kann geprüft werden mit:
+Der Container installiert die Python-Abhängigkeiten aus `requirements.txt`. Die API wird auf Port 8000 gestartet. Die lokale Erreichbarkeit kann geprüft werden mit:
 
 ```powershell
 Invoke-RestMethod http://localhost:8000/health
 ```
 
-Die API ist unter `http://localhost:8000` erreichbar. Docker Compose bindet den lokalen Ausgabeordner `ausgaben` in den Container ein.
+## 5. ALADIN-Anfrage prüfen
 
-## 5. API-Funktion testen
-
-Zunächst kann ein Netzplan ohne KI-Namensgebung erzeugt werden. Dieser Aufruf prüft die Netzplangenerierung, Aufgabenstellung und SVG-Ausgabe unabhängig von der Gemini API:
+Mit `ki_bezeichnungen = $true` werden Tätigkeitsnamen angefordert. Für den KI-Fließtext setze zusätzlich `aufgabentyp = "graphisch"` und `ki_aufgabenstellung = $true` innerhalb von `params`. Ein Fehler der aktivierten KI-Funktion liefert HTTP 502.
 
 ```powershell
 $body = @{
-    schwierigkeitsgrad = "Einfach"
-    ki_bezeichnungen = $false
-} | ConvertTo-Json
+    params = @{
+        schwierigkeitsgrad = "Einfach"
+        aufgabentyp = "zeitwerte"
+        ki_bezeichnungen = $false
+    }
+} | ConvertTo-Json -Depth 3
 
 $antwort = Invoke-RestMethod -Method Post `
-    -Uri http://localhost:8000/api/v1/netzplaene `
+    -Uri http://localhost:8000/api/v1/aladin/items `
     -ContentType "application/json" `
     -Body $body
 
-$antwort.aufgabenstellung
+$antwort.stimuli.netzplan.aufgabenstellung
+$antwort.stimuli.netzplan.bezeichnungen
 ```
-
-Anschließend kann die KI-Namensgebung aktiviert werden:
-
-```powershell
-$body = @{
-    schwierigkeitsgrad = "Einfach"
-    ki_bezeichnungen = $true
-} | ConvertTo-Json
-
-$antwort = Invoke-RestMethod -Method Post `
-    -Uri http://localhost:8000/api/v1/netzplaene `
-    -ContentType "application/json" `
-    -Body $body
-
-$antwort.bezeichnungen
-$antwort.aufgabenstellung
-```
-
-Die SVG kann unter `http://localhost:8000/api/v1/netzplan.svg` im Browser geöffnet werden. Alternativ befindet sich die Datei lokal unter `ausgaben/netzplan.svg`. Jede erfolgreiche Generierung überschreibt die vorherige SVG-Datei.
-
-### Typ 2 lokal prüfen
-
-Starte `python main.py --aufgabentyp graphisch` und wähle eine Schwierigkeit. Für den laufenden Docker-Container kann ein POST auf `/api/v1/netzplaene` mit `"aufgabentyp": "graphisch"` und `"ki_aufgabenstellung": true` denselben Text erzeugen. Der Dienst liefert HTTP `502`, wenn Gemini wegen eines fehlenden Schlüssels, eines Transportfehlers oder wiederholt ungültiger Antworten keinen Text bereitstellen kann.
 
 ## 6. Tests
 
-Die automatisierten Tests verwenden simulierte KI-Antworten. Für sie ist kein echter API-Schlüssel erforderlich. Für lokale Ausführung müssen Python und Graphviz installiert sein:
+Die automatisierten Tests verwenden simulierte Gemini-Antworten.
 
 ```powershell
 python -m pip install -r requirements.txt
 python -m unittest discover -s tests -v
 ```
-
-Ein echter Gemini-Aufruf wird über `main.py` oder den POST-Endpunkt mit `ki_bezeichnungen: true` ausgeführt.
 
 ## 7. Logs und Container beenden
 
@@ -128,7 +105,6 @@ Container beenden:
 docker compose down
 ```
 
-Die SVG-Ausgabe im lokalen Verzeichnis `ausgaben` bleibt erhalten.
 
 ## 8. Fehlerbehebung
 

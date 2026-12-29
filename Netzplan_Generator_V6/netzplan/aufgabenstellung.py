@@ -1,6 +1,9 @@
 """Erzeugt eine strukturierte Aufgabenstellung aus einem vorhandenen Netzplan."""
 
 
+from .graph import vorgaenger_ermitteln
+
+
 def _vorgang_anzeigen(name, vorgaenge, bezeichnungen):
     """Verbindet die technische ID mit dem lesbaren KI-Namen."""
 
@@ -35,17 +38,8 @@ def aufgabenstellung_generieren(netzplan, bezeichnungen=None, *, aufgabentyp="ze
     """
 
     vorgaenge = netzplan["vorgaenge"]
-    kanten = netzplan["kanten"]
     bezeichnungen = bezeichnungen or {}
-
-    # Für jeden Vorgang eine zunächst leere Liste direkter Vorgänger anlegen.
-    vorgaenger_pro_vorgang = {name: [] for name in vorgaenge}
-
-    # Die Vorgängerinformationen aus den vorhandenen Kanten übernehmen.
-    for kante in kanten:
-        von = kante["vorgaenger"]
-        nach = kante["nachfolger"]
-        vorgaenger_pro_vorgang[nach].append(von)
+    vorgaenger_pro_vorgang = vorgaenger_ermitteln(netzplan)
 
     zeilen = [
         "AUFGABENSTELLUNG",

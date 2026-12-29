@@ -2,8 +2,6 @@
 
 import random
 import unittest
-from pathlib import Path
-from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 import api
@@ -11,15 +9,13 @@ from netzplan.generator import (
     VORLAGEN,
     SCHWIERIGKEITSPROFILE,
     _netzplan_mit_zielwerten,
-    erzeugt_redundanz,
-    erreichbarkeit_berechnen,
-    grade_berechnen,
     netzplan_generieren,
-    netzplan_validieren,
-    parameter_sind_moeglich,
 )
+from netzplan.graph import erzeugt_redundanz, erreichbarkeit_berechnen, grade_berechnen
+from netzplan.profile import parameter_sind_moeglich
+from netzplan.validierung import netzplan_validieren
 from netzplan.musterloesung import WERTE, musterloesung_berechnen
-from netzplan.netzplan_ausgabe import netzplan_ausgeben
+from netzplan.dot_beschreibung import netzplan_dot_beschreibung
 
 
 class NetzplanTests(unittest.TestCase):
@@ -189,10 +185,10 @@ class NetzplanTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Schwierigkeitsprofil"):
                 netzplan_generieren()
 
-    def test_fallback_aufgabentypen_bewertung_und_graphviz(self):
+    def test_fallback_aufgabentypen_bewertung_und_dot(self):
         with patch("netzplan.generator.MAX_ANLAEUFE", 0), \
                 patch("netzplan.generator.random", random.Random(42)), \
-                self.assertLogs("netzplan.generator"), TemporaryDirectory() as ordner:
+                self.assertLogs("netzplan.generator"):
             for name in SCHWIERIGKEITSPROFILE:
                 for typ in ("zeitwerte", "graphisch"):
                     with self.subTest(profil=name, typ=typ):
@@ -225,19 +221,17 @@ class NetzplanTests(unittest.TestCase):
                             von, nach = kante["vorgaenger"], kante["nachfolger"]
                             farbe = "#d97706" if (von, nach) in kritisch else "#64748b"
                             self.assertIn(f'"{von}" -> "{nach}" [color="{farbe}"', dot)
-                        datei = netzplan_ausgeben(plan, Path(ordner) / "loesung.svg", musterloesung=muster)
-                        self.assertIn("<svg", datei.read_text(encoding="utf-8"))
 
-    def test_graphviz_ausgabe_aller_profile(self):
-        with TemporaryDirectory() as ordner:
-            for name in SCHWIERIGKEITSPROFILE:
-                with self.subTest(profil=name):
-                    plan = netzplan_generieren(name)
-                    datei = netzplan_ausgeben(plan, Path(ordner) / f"{name}.svg")
-                    svg = datei.read_text(encoding="utf-8")
-                    self.assertIn("<svg", svg)
-                    for kennung in plan["vorgaenge"]:
-                        self.assertIn(f"<title>{kennung}</title>", svg)
+    def test_dot_ausgabe_aller_profile(self):
+        for name in SCHWIERIGKEITSPROFILE:
+            with self.subTest(profil=name):
+                plan = netzplan_generieren(name)
+                dot = netzplan_dot_beschreibung(plan)
+                self.assertIn("digraph Netzplan", dot)
+                for kennung in plan["vorgaenge"]:
+                    self.assertIn(f'"{kennung}" [label=', dot)
+                for kante in plan["kanten"]:
+                    self.assertIn(f'"{kante["vorgaenger"]}" -> "{kante["nachfolger"]}"', dot)
 
 
 if __name__ == "__main__":
